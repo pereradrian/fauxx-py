@@ -99,6 +99,14 @@ pip install -e .[dev]
 pytest
 ```
 
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), and [AGENTS.md](AGENTS.md) if you work with
+an AI coding tool.
+
+**AI use:** this port was written with an AI coding assistant (Claude Code), directed and reviewed by the
+maintainer. Behaviour and constants were taken from Fauxx's Kotlin source and are covered by the test suite;
+the Docker image was run on a real server, while `install-service` on a desktop has not been tried yet.
+Fauxx itself discloses its own AI use in its [AIUSE.md](https://github.com/digital-grease/fauxx/blob/main/AIUSE.md).
+
 ## License
 
 GNU Affero General Public License v3 or later, like Fauxx (see [LICENSE](LICENSE)). If you run a modified version
