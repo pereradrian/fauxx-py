@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fauxx-py</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#667085;--line:#e3e6ec;--accent:#3b5bdb;--ok:#2b8a3e;--bad:#c92a2a;--bar:#91a7ff}
+@media (prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b1f29;--fg:#e6e9f0;--muted:#98a2b3;--line:#2b3140;--accent:#748ffc;--ok:#69db7c;--bad:#ff8787;--bar:#4c6ef5}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 10px}main{display:grid;gap:16px;padding:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));max-width:1400px;margin:0 auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.wide{grid-column:1/-1}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.kpi b{display:block;font-size:22px}.kpi span{color:var(--muted);font-size:12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}.muted{color:var(--muted)}
+.bar{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center;font-size:12px;margin:3px 0}.bar i{display:block;height:10px;border-radius:5px;background:var(--bar)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}td.d{word-break:break-word}
+.scroll{overflow-x:auto}label{display:block;margin:6px 0}select,input,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+button{cursor:pointer;background:var(--accent);color:#fff;border:0}button.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.checks{display:flex;flex-wrap:wrap;gap:4px 14px}.checks label{margin:2px 0}
+textarea{width:100%;min-height:70px}#msg{min-height:1em}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>fauxx-py <span class="muted" id="ver"></span></h1><div class="muted">Data poisoning for your everyday tracking (Python port of Fauxx)</div></div>
+  <div class="row"><span class="pill" id="state">…</span><button id="toggle">Pause</button></div>
+</header>
+<main>
+  <section class="wide"><div class="kpis">
+    <div class="kpi"><b id="k-hour">–</b><span>actions last hour</span></div>
+    <div class="kpi"><b id="k-today">–</b><span>actions today</span></div>
+    <div class="kpi"><b id="k-week">–</b><span>last 7 days</span></div>
+    <div class="kpi"><b id="k-rate">–</b><span>target per hour (weekly average)</span></div>
+    <div class="kpi"><b id="k-budget">–</b><span>budget saved</span></div>
+    <div class="kpi"><b id="k-next">–</b><span>next action</span></div>
+  </div><p class="muted" id="topic"></p></section>
+
+  <section><h2>Current persona</h2><div id="persona" class="muted">–</div>
+    <div class="row" style="margin-top:8px"><button class="sec" id="rotate">Rotate persona now</button></div>
+    <h2 style="margin-top:14px">Held back after bot checks / failures</h2><div id="holds" class="muted">none</div></section>
+
+  <section><h2>Category weights (what the decoys are about)</h2><div id="weights"></div></section>
+
+  <section><h2>Today by type</h2><div id="types"></div></section>
+
+  <section class="wide"><h2>Recent activity</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Type</th><th>Category</th><th>Detail</th><th></th></tr></thead><tbody id="log"></tbody></table></div></section>
+
+  <section><h2>Settings</h2>
+    <label>Intensity <select id="intensity"></select></label>
+    <label>Active hours <input id="h1" type="number" min="0" max="23" style="width:70px"> to <input id="h2" type="number" min="1" max="24" style="width:70px"></label>
+    <label>Noise language <select id="locale"></select></label>
+    <div class="muted">Modules</div><div class="checks" id="modules"></div>
+    <div class="muted" style="margin-top:6px">Search engines</div><div class="checks" id="engines"></div>
+    <div class="muted" style="margin-top:6px">Targeting layers</div><div class="checks" id="layers"></div>
+    <div class="row" style="margin-top:10px"><button id="save">Save settings</button></div></section>
+
+  <section><h2>Layer 1: about you (optional)</h2>
+    <p class="muted">The decoys steer AWAY from these. Stored only on this machine.</p>
+    <label>Age range <select id="age"></select></label><label>Profession <select id="prof"></select></label>
+    <label>Region <select id="region"></select></label><label>Gender <select id="gender"></select></label>
+    <div class="muted">Your real interests</div><div class="checks" id="interests"></div>
+    <div class="row" style="margin-top:10px"><button id="saveprof">Save</button><button class="sec" id="clearprof">Clear</button></div></section>
+
+  <section><h2>Layer 2: what the ad platforms think (optional)</h2>
+    <p class="muted">Paste the categories from Google My Ad Center, or upload a Google Takeout / Facebook "Download Your Information" export. Nothing is sent anywhere.</p>
+    <textarea id="paste" placeholder="One category per line"></textarea>
+    <div class="row"><button id="importtext">Import pasted text</button><input type="file" id="file"><button class="sec" id="clearimp">Clear imports</button></div>
+    <div id="imported" class="muted" style="margin-top:6px"></div></section>
+</main>
+<p id="msg" style="padding:0 16px"></p>
+<script>
+const $=id=>document.getElementById(id);let S=null,O=null;
+const fmt=t=>new Date(t*1000).toLocaleString();
+async function api(path,opts={}){const r=await fetch(path,opts);if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail}catch(e){}throw new Error(m)}return r.json()}
+function say(m,bad){$('msg').textContent=m;$('msg').className=bad?'bad':'ok'}
+function opt(sel,items,val){sel.innerHTML='';items.forEach(i=>{const o=document.createElement('option');o.value=i;o.textContent=i||'—';sel.appendChild(o)});sel.value=val??''}
+function checks(box,names,state,prefix){box.innerHTML='';names.forEach(n=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" data-k="${n}" ${state[n]?'checked':''}> ${n.replaceAll('_',' ')}`;box.appendChild(l)})}
+function read(box){const o={};box.querySelectorAll('input').forEach(i=>o[i.dataset.k]=i.checked);return o}
+async function loadOptions(){O=await api('/api/options');const st=(await api('/api/status')).settings;
+  opt($('intensity'),Object.keys(O.intensities),st.intensity);opt($('locale'),O.locales,st.locale);$('h1').value=st.active_hours[0];$('h2').value=st.active_hours[1];
+  checks($('modules'),O.modules,st.modules);checks($('engines'),O.engines,st.engines);checks($('layers'),['self_report','ad_import','personas'],st.layers);
+  const p=st.profile||{};opt($('age'),['',...O.ages],p.age_range);opt($('prof'),['',...O.professions],p.profession);opt($('region'),['',...O.regions],p.region);opt($('gender'),O.genders,p.gender);
+  const ints={};(p.interests||[]).forEach(c=>ints[c]=true);checks($('interests'),O.categories,ints)}
+async function refresh(){try{S=await api('/api/status');const e=S.engine;
+  $('ver').textContent='v'+S.version;$('state').textContent=e.state+(e.current?': '+e.current:'');$('toggle').textContent=S.settings.running?'Pause':'Resume';
+  const sum=o=>Object.values(o.by_type).reduce((a,b)=>a+b,0);$('k-hour').textContent=sum(S.hour);$('k-today').textContent=sum(S.today);$('k-week').textContent=S.week;
+  $('k-rate').textContent=e.rate;$('k-budget').textContent=e.budget==null?'–':`${e.budget} / ${e.capacity}`;
+  $('k-next').textContent=e.next_at?Math.max(0,Math.round(e.next_at-Date.now()/1000))+' s':(e.state==='acting'?'now':'–');
+  $('topic').textContent=(e.topic?'Current topic: '+e.topic+'. ':'')+'Noise language: '+e.locale+(e.blocklist_failed?' — SAFETY BLOCKLIST FAILED TO LOAD, all searches blocked':'');
+  const p=e.persona;$('persona').innerHTML=p?`<b>${p.archetype}</b>: ${p.age_range}, ${p.profession}, ${p.region}<br>Interests: ${p.interests.join(', ')}<br><span class="muted">Until ${fmt(p.expires_at)}</span>`:'Layer 3 off: decoys follow the other layers only.';
+  const holds=Object.entries(e.holds);$('holds').innerHTML=holds.length?holds.map(([k,u])=>`${k.replace(/^[sdu]:/,'')} until ${fmt(u)}`).join('<br>'):'none';
+  const w=Object.entries(S.weights).slice(0,14),max=w.length?w[0][1]:1;$('weights').innerHTML=w.map(([c,v])=>`<div class="bar"><span>${c.replaceAll('_',' ').toLowerCase()}</span><i style="width:${(v/max*100).toFixed(1)}%"></i><span>${(v*100).toFixed(1)}%</span></div>`).join('');
+  const t=Object.entries(S.today.by_type),tm=Math.max(1,...t.map(x=>x[1]));$('types').innerHTML=t.length?t.map(([k,v])=>`<div class="bar"><span>${k.toLowerCase()}</span><i style="width:${v/tm*100}%"></i><span>${v}</span></div>`).join('')+`<p class="muted">${S.today.failed} failed</p>`:'<span class="muted">nothing yet today</span>';
+  const imp=S.settings.imported||{};$('imported').textContent=Object.keys(imp).length?Object.entries(imp).map(([k,v])=>`${k}: ${v.join(', ')}`).join(' · '):'No import.';
+  const rows=await api('/api/actions?limit=60');$('log').innerHTML=rows.map(r=>`<tr><td>${new Date(r.at*1000).toLocaleTimeString()}</td><td>${r.type.toLowerCase()}</td><td>${(r.category||'').toLowerCase()}</td><td class="d"></td><td class="${r.success?'ok':'bad'}">${r.success?'ok':'×'}</td></tr>`).join('');
+  [...$('log').querySelectorAll('td.d')].forEach((td,i)=>{const r=rows[i];td.textContent=r.detail+(r.meta&&Object.keys(r.meta).length?'  '+Object.entries(r.meta).filter(([k])=>k!=='module').map(([k,v])=>k+'='+v).join(' '):'')})
+}catch(err){$('state').textContent='offline: '+err.message}}
+const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+$('toggle').onclick=async()=>{await post('/api/settings',{running:!S.settings.running});refresh()};
+$('rotate').onclick=async()=>{await api('/api/persona/rotate',{method:'POST'});say('New persona.');refresh()};
+$('save').onclick=async()=>{try{await post('/api/settings',{intensity:$('intensity').value,locale:$('locale').value,active_hours:[+$('h1').value,+$('h2').value],modules:read($('modules')),engines:read($('engines')),layers:read($('layers'))});say('Settings saved.');refresh()}catch(e){say(e.message,1)}};
+$('saveprof').onclick=async()=>{try{await post('/api/profile',{age_range:$('age').value,profession:$('prof').value,region:$('region').value,gender:$('gender').value,interests:Object.entries(read($('interests'))).filter(x=>x[1]).map(x=>x[0])});say('Saved.');refresh()}catch(e){say(e.message,1)}};
+$('clearprof').onclick=async()=>{await api('/api/profile',{method:'DELETE'});await loadOptions();say('Cleared.');refresh()};
+$('importtext').onclick=async()=>{try{const r=await post('/api/import/text',{text:$('paste').value});say('Imported: '+r.categories.join(', '));refresh()}catch(e){say(e.message,1)}};
+$('file').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{const r=await api('/api/import/file?name='+encodeURIComponent(f.name),{method:'POST',body:f});say(`Imported from ${r.platform}: ${r.categories.join(', ')}`);refresh()}catch(e){say(e.message,1)}ev.target.value=''};
+$('clearimp').onclick=async()=>{await api('/api/import',{method:'DELETE'});say('Imports cleared.');refresh()};
+loadOptions().then(refresh);setInterval(refresh,5000);
+</script>
+</body>
+</html>

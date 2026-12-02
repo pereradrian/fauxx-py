@@ -1,0 +1,137 @@
+"""The decoy browser: one real headless Chromium (Playwright) with a cookie jar per persona.
+
+Unlike Fauxx's Android WebView, this port presents ONE honest identity: Playwright's own Chromium, its own
+User-Agent and no fingerprint, device or visibility tricks. Sites that refuse automated visitors are left alone
+(see health.py) rather than worked around. Every main-frame navigation is re-checked against the domain blocklist,
+downloads are refused, and the hosts each page requests are remembered (in memory) for DNS noise.
+"""
+from __future__ import annotations
+
+import asyncio
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import urlsplit
+
+NAV_TIMEOUT_MS = 30_000
+EVAL_TIMEOUT_S = 5.0
+
+COLLECT_LINKS_JS = """() => { const a = []; for (const l of document.links) { if (a.length >= 60) break;
+  const h = l.href; if (h && h.startsWith('http')) a.push({h, t: (l.innerText || l.getAttribute('aria-label') || l.title || '')
+  .replace(/\\s+/g, ' ').trim().substring(0, 200)}); } return a; }"""
+CLICK_JS = """(href) => { for (const l of document.links) { if (l.href === href) { l.click(); return 'clicked'; } }
+  return 'missing'; }"""
+
+
+@dataclass
+class Load:
+    ok: bool
+    url: str = ""
+    status: int | None = None
+    failure: str | None = None  # dead_url | dead_host | bot_wall | transient | blocked
+    hosts: list[str] = field(default_factory=list)
+
+
+def classify(status: int | None, error: str | None) -> str | None:
+    if error:
+        if "ERR_NAME_NOT_RESOLVED" in error:
+            return "dead_host"
+        if "ERR_BLOCKED" in error or "ERR_ABORTED" in error:
+            return "blocked"
+        return "transient"
+    if status is None:
+        return None
+    if status in (404, 410):
+        return "dead_url"
+    if status in (401, 403, 429):
+        return "bot_wall"
+    if status >= 500:
+        return "transient"
+    return None
+
+
+class Browser:
+    def __init__(self, data_dir: Path, blocklist, locale_tag: str, region: str, headless: bool = True):
+        self.data_dir = Path(data_dir) / "profiles"
+        self.blocklist, self.locale = blocklist, f"{locale_tag}-{region}"
+        self.headless = headless
+        self._pw = None
+        self._ctx = None
+        self._persona = None
+        self._hosts: list[str] = []
+
+    async def use_persona(self, persona_id: str) -> None:
+        """Switch to the persona's own cookie jar, site storage and cache; older personas' jars are deleted."""
+        if self._persona == persona_id and self._ctx:
+            return
+        await self.close()
+        from playwright.async_api import async_playwright
+        self._pw = await async_playwright().start()
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        for old in self.data_dir.iterdir():
+            if old.name != persona_id:
+                shutil.rmtree(old, ignore_errors=True)
+        self._ctx = await self._pw.chromium.launch_persistent_context(
+            str(self.data_dir / persona_id), headless=self.headless, locale=self.locale, accept_downloads=False,
+            args=["--disable-dev-shm-usage"])
+        self._ctx.set_default_navigation_timeout(NAV_TIMEOUT_MS)
+        await self._ctx.route("**/*", self._gate)
+        self._ctx.on("request", lambda r: self._hosts.append(urlsplit(r.url).hostname or ""))
+        self._persona = persona_id
+
+    async def _gate(self, route):
+        req = route.request
+        if req.is_navigation_request() and self.blocklist.is_url_blocked(req.url):
+            await route.abort("blockedbyclient")
+        else:
+            await route.continue_()
+
+    async def page(self):
+        pages = self._ctx.pages
+        return pages[0] if pages else await self._ctx.new_page()
+
+    async def goto(self, page, url: str) -> Load:
+        if self.blocklist.is_url_blocked(url):
+            return Load(False, url, failure="blocked")
+        self._hosts = []
+        try:
+            resp = await page.goto(url, wait_until="domcontentloaded")
+            status = resp.status if resp else None
+            return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts())
+        except Exception as e:  # noqa: BLE001 - Playwright raises one Error type for every network failure
+            return Load(False, url, None, classify(None, str(e) or "error"), self.take_hosts())
+
+    def take_hosts(self) -> list[str]:
+        hosts, self._hosts = self._hosts, []
+        return hosts
+
+    async def links(self, page) -> list[dict]:
+        try:
+            return await asyncio.wait_for(page.evaluate(COLLECT_LINKS_JS), EVAL_TIMEOUT_S) or []
+        except Exception:  # noqa: BLE001
+            return []
+
+    async def click(self, page, href: str) -> Load:
+        """Click the page's own anchor (its click instrumentation and referrer behave as for a person)."""
+        if self.blocklist.is_url_blocked(href):
+            return Load(False, href, failure="blocked")
+        self._hosts = []
+        try:
+            async with page.expect_navigation(wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS) as nav:
+                if await page.evaluate(CLICK_JS, href) != "clicked":
+                    return Load(False, href, failure="transient")
+            resp = await nav.value
+            status = resp.status if resp else None
+            return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts())
+        except Exception as e:  # noqa: BLE001
+            return Load(False, href, None, classify(None, str(e) or "error"), self.take_hosts())
+
+    async def close(self) -> None:
+        if self._ctx:
+            try:
+                await self._ctx.close()
+            except Exception:  # noqa: BLE001
+                pass
+        if self._pw:
+            await self._pw.stop()
+        self._ctx = self._pw = self._persona = None

@@ -1,0 +1,7 @@
+# Allow-list: only what the image needs.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src
+src/**/__pycache__
