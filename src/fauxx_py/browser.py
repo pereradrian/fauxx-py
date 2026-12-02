@@ -51,10 +51,11 @@ def classify(status: int | None, error: str | None) -> str | None:
 
 
 class Browser:
-    def __init__(self, data_dir: Path, blocklist, locale_tag: str, region: str, headless: bool = True):
+    def __init__(self, data_dir: Path, blocklist, locale_tag: str, region: str, headless: bool = True,
+                 load_images: bool = False, proxy_port: int | None = None):
         self.data_dir = Path(data_dir) / "profiles"
         self.blocklist, self.locale = blocklist, f"{locale_tag}-{region}"
-        self.headless = headless
+        self.headless, self.load_images, self.proxy_port = headless, load_images, proxy_port
         self._pw = None
         self._ctx = None
         self._persona = None
@@ -71,9 +72,10 @@ class Browser:
         for old in self.data_dir.iterdir():
             if old.name != persona_id:
                 shutil.rmtree(old, ignore_errors=True)
+        options = {"proxy": {"server": f"http://127.0.0.1:{self.proxy_port}"}} if self.proxy_port else {}
         self._ctx = await self._pw.chromium.launch_persistent_context(
             str(self.data_dir / persona_id), headless=self.headless, locale=self.locale, accept_downloads=False,
-            args=["--disable-dev-shm-usage"])
+            args=["--disable-dev-shm-usage"], **options)
         self._ctx.set_default_navigation_timeout(NAV_TIMEOUT_MS)
         await self._ctx.route("**/*", self._gate)
         self._ctx.on("request", lambda r: self._hosts.append(urlsplit(r.url).hostname or ""))
@@ -83,6 +85,8 @@ class Browser:
         req = route.request
         if req.is_navigation_request() and self.blocklist.is_url_blocked(req.url):
             await route.abort("blockedbyclient")
+        elif not self.load_images and req.resource_type == "image":
+            await route.abort("blockedbyclient")  # images skipped: saves data, but pixel trackers never record the visit
         else:
             await route.continue_()
 

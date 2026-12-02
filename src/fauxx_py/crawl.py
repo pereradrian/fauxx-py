@@ -15,8 +15,9 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from . import assets
+from . import assets, custompool
 from .hashing import fraction, in_range, pick
+from .sensitive import SensitivePurchases
 
 ALPHA, RANK_CAP, UNRANKED, MAX_SITE_SHARE = 0.7, 100, 2_000_000, 0.3
 MIN_DOMAIN_INTERVAL = 5.0
@@ -33,6 +34,7 @@ class Entry:
     url: str
     category: str
     landing: bool
+    custom: bool = False
 
     @property
     def domain(self) -> str:
@@ -85,6 +87,8 @@ class CrawlList:
         for e in self.entries:
             self.by_cat.setdefault(e.category, []).append(e)
         self.curated_hosts = {e.domain for e in self.entries} | {site_of(e.domain) for e in self.entries}
+        self.sensitive = SensitivePurchases()
+        self.shop_hosts = {e.domain.removeprefix("www.") for e in self.entries if e.landing}
         self.blocklist, self.health, self.clock = domain_blocklist, health, clock
         self.last_visit: dict[str, float] = {}
         self.deps: OrderedDict[str, list[str]] = OrderedDict()
@@ -92,6 +96,15 @@ class CrawlList:
     def is_curated_host(self, host: str) -> bool:
         host = host.lower()
         return host in self.curated_hosts or site_of(host) in self.curated_hosts
+
+    def is_shop_host(self, host: str) -> bool:
+        h = host.lower().removeprefix("www.")
+        return self.sensitive.is_shop(h) or any(h == s or h.endswith("." + s) for s in self.shop_hosts)
+
+    def is_sensitive_shop_page(self, url: str, link_text: str = "") -> bool:
+        """A shop page whose address or link text names a sensitive purchase: never visited."""
+        host = urlsplit(url).hostname or ""
+        return bool(host) and self.is_shop_host(host) and (self.sensitive.mentions(url) or self.sensitive.mentions_text(link_text))
 
     def favourites(self, persona_key: str, interests: list[str]) -> list[str]:
         sites = sorted({site_of(e.domain) for c in interests for e in self.by_cat.get(c, [])})
@@ -106,10 +119,17 @@ class CrawlList:
         from .health import domain_key, url_key
         return not (self.health.held(url_key(e.url)) or self.health.held(domain_key(e.domain)))
 
-    def next(self, category: str | None, rng: random.Random, persona_key: str = "", interests: list[str] | None = None
-             ) -> tuple[Entry, float] | None:
+    def next(self, category: str | None, rng: random.Random, persona_key: str = "", interests: list[str] | None = None,
+             custom_sites: list[str] | None = None) -> tuple[Entry, float] | None:
         """(entry, seconds to wait for its domain's rate limit), or None when nothing is eligible."""
         now = self.clock()
+        if custompool.draw_custom(len(custom_sites or []), rng):
+            mine = [Entry(u, category or "CUSTOM", False, True) for u in custom_sites
+                    if custompool.is_dispatchable_url(u) and not self.blocklist.is_url_blocked(u)]
+            mine = [e for e in mine if self._eligible(e, now)]
+            if mine:
+                e = rng.choice(mine)
+                return e, max(0.0, self.last_visit.get(e.domain, 0) + MIN_DOMAIN_INTERVAL - now)
         pool = [e for e in (self.by_cat.get(category, []) if category else self.entries) if self._eligible(e, now)]
         if not pool:
             return None

@@ -14,6 +14,7 @@ import random
 import time
 from urllib.parse import quote_plus, urlsplit
 
+from .. import custompool
 from ..health import engine_key
 
 ENGINE_HOST_FAMILIES = {"google", "gstatic", "googleadservices", "googlesyndication", "doubleclick", "youtube", "bing",
@@ -92,7 +93,9 @@ class SearchModule:
         self.ctx = ctx
 
     def allowed_engines(self) -> list[str]:
-        return [e for e, on in self.ctx.store.get("engines").items() if on]
+        from ..store import ENGINES
+        on = [e for e in ENGINES if self.ctx.store.get("engines").get(e)]
+        return on or list(ENGINES)  # every engine switched off cannot be honoured: keep the module running
 
     def selectable(self) -> list[str]:
         return [e for e in self.allowed_engines() if not self.ctx.health.held(engine_key(e))]
@@ -103,8 +106,13 @@ class SearchModule:
     async def run(self, category: str, rng: random.Random) -> dict:
         c = self.ctx
         tag = c.locale.tag
-        goal = c.grammar.generate(category, tag, rng) if rng.random() < GRAMMAR_SHARE else c.bank.random_query(category, tag, rng)
-        if not goal or c.query_blocklist.is_blocked(goal, tag):
+        mine = c.store.get("custom_pool")["searches"]
+        is_custom = custompool.draw_custom(len(mine), rng)
+        if is_custom:
+            goal = rng.choice(mine)
+        else:
+            goal = c.grammar.generate(category, tag, rng) if rng.random() < GRAMMAR_SHARE else c.bank.random_query(category, tag, rng)
+        if not goal or (c.query_blocklist.is_blocked_any_locale(goal) if is_custom else c.query_blocklist.is_blocked(goal, tag)):
             return {"detail": "[BLOCKED] query suppressed by safety guard", "success": False}
         selectable = self.selectable()
         if not selectable:
@@ -112,10 +120,10 @@ class SearchModule:
                     "success": False}
         habits = c.search_habits(self.allowed_engines())
         engine = habits.pick_engine(selectable, tag, rng)
-        detail = f"[{category}] {goal} · via {engine}"
+        detail = f"[{'CUSTOM' if is_custom else category}] {goal} · via {engine}"
         max_ref, max_links = session_bounds(c.rate())
         refinements = []
-        if max_ref and rng.random() < habits.refine_chance:
+        if max_ref and not is_custom and rng.random() < habits.refine_chance:
             from ..queries import refine
             refinements = refine(goal, tag, rng.randint(1, max_ref), rng)
         deadline = time.monotonic() + SESSION_BUDGET_S
@@ -144,8 +152,17 @@ class SearchModule:
                 await asyncio.sleep(rng.uniform(*QUERY_DWELL_S))
         if max_links and time.monotonic() < deadline and rng.random() < habits.click_chance:
             hrefs = [link["h"] for link in await c.browser.links(page)]
-            chosen = select_links(hrefs, rng, rng.randint(1, max_links), c.crawl.is_curated_host,
-                                  c.domain_blocklist.is_url_blocked)
+            # a search with no purchase to make never clicks a shop's result: a product page's address seldom names
+            # its department, so "best blood pressure monitor" could otherwise end on one
+            sp = c.crawl.sensitive
+            no_shops = (category in sp.no_shop_click or sp.mentions_text(goal)
+                        or any(sp.mentions_text(r) for r in refinements))
+
+            def blocked(url: str) -> bool:
+                host = urlsplit(url).hostname or ""
+                return (c.domain_blocklist.is_url_blocked(url) or c.crawl.is_sensitive_shop_page(url)
+                        or (no_shops and c.crawl.is_shop_host(host)))
+            chosen = select_links(hrefs, rng, rng.randint(1, max_links), c.crawl.is_curated_host, blocked)
             for href in chosen:
                 if time.monotonic() > deadline:
                     break
@@ -158,6 +175,8 @@ class SearchModule:
                     links_followed += await c.browse_on(page, rng, deadline)
                     break  # the click left the results page; Fauxx reads on from there
         meta = {"engine": engine, "queries": queries}
+        if is_custom:
+            meta["custom"] = True
         if links_followed:
             meta["links"] = links_followed
         return {"detail": detail, "success": True, "meta": meta}

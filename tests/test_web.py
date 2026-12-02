@@ -62,3 +62,48 @@ def test_engine_dns_action_logged(tmp_path):
     assert len(calls) >= 4
     row = store.recent(1)[0]
     assert row["type"] == "DNS_LOOKUP" and row["success"] and row["meta"]["lookups"] == len(calls)
+
+
+def test_settings_validation_and_new_pages(client):
+    h = {"X-Gateway-Token": TOKEN}
+    ok = lambda r: r.status_code == 200  # noqa: E731
+    assert ok(client.post("/api/settings", headers=h, json={"theme": "dark", "ui_language": "fr", "log_retention_days": 14,
+                                                            "load_images": False, "adversarial": True}))
+    for bad in ({"theme": "pink"}, {"ui_language": "xx"}, {"log_retention_days": 5},
+                {"engines": {"google": False, "bing": False, "duckduckgo": False, "yahoo": False}},
+                {"dns": {"mode": "plain", "plain_server": "not an ip"}},
+                {"dns": {"mode": "doh", "doh_provider": "custom", "doh_url": "http://dns.example.net/q"}},
+                {"dns": {"mode": "dot"}}):
+        assert client.post("/api/settings", headers=h, json=bad).status_code == 400, bad
+    assert ok(client.post("/api/settings", headers=h, json={"dns": {"mode": "doh", "doh_provider": "cloudflare",
+                                                                    "route_noise": True}}))
+    assert client.get("/api/status", headers=h).json()["settings"]["dns"]["doh_provider"] == "cloudflare"
+
+
+def test_custom_pool_profile_and_log_api(client):
+    h = {"X-Gateway-Token": TOKEN}
+    r = client.post("/api/custom-pool/sites", headers=h, json={"text": "example.org\nhttp://192.168.1.1\nexample.org"}).json()
+    assert r["pool"]["sites"] == ["https://example.org/"] and [x.get("reason") for x in r["results"]] == [None, "local_host", "duplicate"]
+    r = client.post("/api/custom-pool/searches", headers=h, json={"text": "recetas de lentejas\ncall 988 now"}).json()
+    assert r["pool"]["searches"] == ["recetas de lentejas"] and r["results"][1]["reason"] == "blocked"
+    assert client.delete("/api/custom-pool/searches?value=recetas%20de%20lentejas", headers=h).json()["searches"] == []
+    assert client.post("/api/custom-pool/other", headers=h, json={"text": "x"}).status_code == 404
+    p = client.post("/api/profile", headers=h, json={"age_range": "AGE_25_34", "custom_interests": ["gaming", "zxqvj"]})
+    assert p.status_code == 200 and p.json()["custom_interests"] == ["gaming", "zxqvj"]
+    assert client.post("/api/profile", headers=h, json={"custom_interests": ["call 988 now"]}).status_code == 400
+    m = client.post("/api/interests/preview", headers=h, json={"interests": ["gaming", "zxqvj"]}).json()
+    assert m[0]["category"] == "GAMING" and m[1]["category"] is None
+    client.post("/api/persona/rotate", headers=h)
+    rows = client.get("/api/actions?type=PERSONA_ROTATE&ok=1", headers=h).json()
+    assert rows and client.get("/api/actions?type=SEARCH_QUERY", headers=h).json() == []
+    assert "words]" not in client.get("/api/log/export", headers=h).text
+    gh = client.get("/api/log/export?target=github", headers=h).json()
+    assert gh["url"].startswith("https://github.com/pereradrian/fauxx-py/issues/new") and gh["embedded"]
+    assert client.post("/api/import/text", headers=h, json={"text": "Golf", "control": True}).json()["control"] is True
+    assert client.get("/api/status", headers=h).json()["engine"]["control"]["state"] == "COLLECTING"
+    assert client.get("/api/labels", headers=h).json()["es"]["category_cooking"]
+    client.post("/api/settings", headers=h, json={"theme": "dark"})
+    assert client.delete("/api/data", headers=h).status_code == 200
+    s = client.get("/api/status", headers=h).json()
+    assert s["settings"]["profile"] is None and s["imported"] == {} and client.get("/api/actions", headers=h).json() == []
+    assert s["settings"]["theme"] == "dark"  # preferences survive

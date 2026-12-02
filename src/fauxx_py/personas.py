@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import random
 import time
-import uuid
+import uuid  # noqa: F401
 from dataclasses import asdict, dataclass, field
 
 from . import assets
@@ -41,17 +41,61 @@ class Persona:
     interests: list[str]
     created_at: float
     expires_at: float
+    immediate: bool = False  # rotated by hand: adopted at once on every channel
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @staticmethod
     def from_dict(d: dict) -> "Persona":
-        return Persona(**{k: d[k] for k in Persona.__dataclass_fields__})
+        return Persona(**{k: d[k] for k in Persona.__dataclass_fields__ if k in d})
 
 
 def _weighted(rng: random.Random, items: list, weights: list[float]):
     return rng.choices(items, weights=weights, k=1)[0]
+
+
+OVERLAP_THRESHOLD = 0.60
+CHANNEL_MAX_LAG_PERCENT = 20
+CHANNELS = ("WEIGHTS", "QUERY", "SEARCH", "SITES", "RHYTHM")
+
+
+def is_consistent(age: str, interests: list[str]) -> bool:
+    """Fauxx PersonaConsistencyRules: no implausible trait combinations (a retiree on campus, a student's pension)."""
+    if age == "AGE_65_PLUS" and "ACADEMIC" in interests and len(interests) < 3:
+        return False
+    if age == "AGE_18_24" and "RETIREMENT" in interests and not {"FINANCE", "REAL_ESTATE"} & set(interests):
+        return False
+    if "PARENTING" in interests and age == "AGE_18_24" and len(interests) == 1:
+        return False
+    return bool(interests)
+
+
+def overlap(a: list[str], b: list[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(set(a) & set(b)) / len(set(a) | set(b))
+
+
+def adoption_lag(persona: dict, channel: str) -> float:
+    """Seconds after a rotation before `channel` follows the new persona: deterministic per (persona, channel), in
+    [0, 20% of the persona's lifetime). Without it every channel would switch in the same instant, a clean
+    change-point no real person produces."""
+    lifetime = min(persona["expires_at"] - persona["created_at"], MAX_ROTATION_DAYS * DAY)
+    max_lag = int(lifetime * CHANNEL_MAX_LAG_PERCENT / 100)
+    if max_lag <= 0:
+        return 0.0
+    return float(pick(persona["id"], f"channel:{channel}", 0, max_lag))
+
+
+def persona_for_channel(current: dict | None, previous: dict | None, channel: str, now: float | None = None) -> dict | None:
+    """The persona `channel` should follow now: the previous one until its adoption lag has elapsed. A persona the
+    user rotated by hand (`immediate`) is adopted at once on every channel."""
+    if current is None:
+        return None
+    if previous is None or current.get("immediate"):
+        return current
+    return previous if (now or time.time()) - current["created_at"] < adoption_lag(current, channel) else current
 
 
 def _matches(user: dict | None, age: str, profession: str, region: str) -> int:
@@ -61,7 +105,7 @@ def _matches(user: dict | None, age: str, profession: str, region: str) -> int:
 
 
 def generate(tag: str, rng: random.Random, weights: dict[str, float], user: dict | None, now: float | None = None,
-             recent: list[str] | None = None) -> Persona:
+             recent: list[str] | None = None, recent_interests: list[list[str]] | None = None) -> Persona:
     """A new persona far from the user (fewer than 2 matching demographics) and unlike the recent ones.
 
     English draws age, profession and region from the US census joint distribution and the interests from the
@@ -95,7 +139,9 @@ def generate(tag: str, rng: random.Random, weights: dict[str, float], user: dict
             candidates.remove(c)
         best = Persona(uuid.UUID(int=rng.getrandbits(128)).hex, archetype, age, prof, region, interests, now,
                        now + rng.uniform(MIN_ROTATION_DAYS, MAX_ROTATION_DAYS) * DAY)
-        if _matches(user, age, prof, region) < MIN_DEMOGRAPHIC_MATCHES and archetype + age + prof not in recent:
+        unlike = all(overlap(interests, r) < OVERLAP_THRESHOLD for r in (recent_interests or []))
+        if (_matches(user, age, prof, region) < MIN_DEMOGRAPHIC_MATCHES and archetype + age + prof not in recent
+                and is_consistent(age, interests) and unlike):
             break
     return best
 

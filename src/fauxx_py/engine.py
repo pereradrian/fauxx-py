@@ -9,7 +9,7 @@ import random
 import time
 from pathlib import Path
 
-from . import assets, personas, targeting
+from . import adversarial, assets, dns, personas, targeting, trackers
 from .blocklist import DomainBlocklist, QueryBlocklist
 from .browser import Browser
 from .crawl import CrawlList
@@ -41,10 +41,15 @@ class Engine:
         self.current: str | None = None
         self.topic: str | None = None
         self.browser: Browser | None = None
+        self.tracker_state: dict | None = None
+        self._tracker_at = 0.0
         self._locale_tag = None
         self._budget: Budget | None = None
         self._scheduler: Scheduler | None = None
         self._habits_key = None
+        self._dns_key = None
+        self.router = dns.Router({})
+        self.proxy: dns.Proxy | None = None
         self._setup_locale()
 
     # context used by the modules ------------------------------------------------------------------------------
@@ -59,39 +64,48 @@ class Engine:
         self.crawl = CrawlList(tag, self.domain_blocklist, self.health)
         self.modules = {"search": SearchModule(self), "ad_pollution": PageModule(self, "ad_pollution"),
                         "cookie_saturation": PageModule(self, "cookie_saturation"), "dns_noise": DnsNoiseModule(self)}
+        self._drop_browser()
+
+    def _drop_browser(self) -> None:
         if self.browser:
-            asyncio.get_event_loop().create_task(self.browser.close())
-            self.browser = None
+            old, self.browser = self.browser, None
+            try:
+                asyncio.get_running_loop().create_task(old.close())
+            except RuntimeError:
+                pass
 
     def rate(self) -> int:
         return INTENSITIES.get(self.store.get("intensity"), 60)
 
-    def persona(self) -> dict | None:
-        return self.store.active_persona() if self.store.get("layers").get("personas", True) else None
+    # personas: each channel follows the active persona after its own adoption lag --------------------------------
+    def persona(self, channel: str = "WEIGHTS") -> dict | None:
+        if not self.store.get("layers").get("personas", True):
+            return None
+        return personas.persona_for_channel(self.store.active_persona(), self.store.previous_persona(), channel)
 
-    def persona_key(self) -> str:
-        p = self.persona()
+    def persona_key(self, channel: str = "RHYTHM") -> str:
+        p = self.persona(channel)
         return p["id"] if p else f"install:{self.store.install_seed()}"
 
-    def persona_interests(self) -> list[str]:
-        p = self.persona()
+    def persona_interests(self, channel: str = "WEIGHTS") -> list[str]:
+        p = self.persona(channel)
         return p["interests"] if p else []
 
     def search_habits(self, allowed: list[str]) -> personas.SearchHabits:
-        return personas.SearchHabits.derive(self.persona_key(), self.locale.tag, allowed)
+        return personas.SearchHabits.derive(self.persona_key("SEARCH"), self.locale.tag, allowed)
 
     def session_habits(self) -> personas.SessionHabits:
-        return personas.SessionHabits.derive(self.persona_key())
+        return personas.SessionHabits.derive(self.persona_key("RHYTHM"))
 
     async def browse_on(self, page, rng, deadline) -> int:
         return await pages.browse_on(self, page, rng, deadline)
 
     def weights(self) -> dict[str, float]:
-        layers = self.store.get("layers")
-        imported = sorted({c for cats in (self.store.get("imported") or {}).values() for c in cats})
-        return targeting.weights(self.store.get("profile"), imported, self.persona_interests(), layers)
+        snaps = self.store.snapshots()
+        return targeting.weights(self.store.get("profile"), self.store.imported(), self.persona_interests("WEIGHTS"),
+                                 self.store.get("layers"), adversarial.sticky_confirmed(snaps),
+                                 bool(self.store.get("adversarial")))
 
-    # personas -------------------------------------------------------------------------------------------------
     def ensure_persona(self, force: bool = False) -> None:
         if not self.store.get("layers").get("personas", True):
             return
@@ -99,17 +113,52 @@ class Engine:
         if current and not force and current["expires_at"] > time.time():
             return
         layers = dict(self.store.get("layers"), personas=False)
-        base = targeting.weights(self.store.get("profile"), sorted({c for v in (self.store.get("imported") or {}).values()
-                                                                    for c in v}), None, layers)
-        recent = [p["archetype"] + p["age_range"] + p["profession"] for p in self.store.recent_personas()]
-        p = personas.generate(self.locale.tag, self.rng, base, self.store.get("profile"), recent=recent)
+        base = targeting.weights(self.store.get("profile"), self.store.imported(), None, layers)
+        recent = self.store.recent_personas()
+        p = personas.generate(self.locale.tag, self.rng, base, self.store.get("profile"),
+                              recent=[r["archetype"] + r["age_range"] + r["profession"] for r in recent],
+                              recent_interests=[r["interests"] for r in recent])
+        p.immediate = force
         self.store.activate_persona(p.to_dict())
         self.store.log("PERSONA_ROTATE", None, f"New persona: {p.archetype}, {p.age_range}, {p.profession}, "
                        f"{p.region}; interests {', '.join(p.interests)}", True)
 
+    # custom DNS ------------------------------------------------------------------------------------------------
+    async def _sync_dns(self) -> None:
+        cfg = self.store.get("dns")
+        key = tuple(sorted(cfg.items()))
+        if key == self._dns_key:
+            return
+        self._dns_key = key
+        if self.proxy:
+            await self.proxy.stop()
+            self.proxy = None
+        self.router = dns.Router(cfg)
+        if self.router.active:
+            self.proxy = dns.Proxy(self.router, self.domain_blocklist.is_blocked_host)
+            await self.proxy.start()
+        self._drop_browser()
+        self._tracker_at = 0.0  # the path changed: look again for blocked trackers
+
+    async def noise_resolve(self, host: str) -> int | None:
+        loop = asyncio.get_running_loop()
+        use_custom = self.router.active and self.store.get("dns").get("route_noise")
+        lookup = self.router.lookup if use_custom else dns.system_lookup
+        try:
+            return len(await loop.run_in_executor(None, lookup, host)) or None
+        except (OSError, ValueError):
+            return None
+
+    async def _probe_trackers(self) -> None:
+        if time.time() - self._tracker_at < trackers.RECHECK_S:
+            return
+        self._tracker_at = time.time()
+        loop = asyncio.get_running_loop()
+        self.tracker_state = await loop.run_in_executor(None, trackers.probe, self.router.lookup, self.rng)
+
     # loop -----------------------------------------------------------------------------------------------------
     def _pacing(self, now: dt.datetime) -> tuple[Budget, Scheduler]:
-        key = (self.persona_key(), tuple(self.store.get("active_hours")))
+        key = (self.persona_key("RHYTHM"), tuple(self.store.get("active_hours")))
         if key != self._habits_key or self._budget is None:
             self._habits_key = key
             rhythm = DailyRhythm(self.session_habits(), tuple(self.store.get("active_hours")))
@@ -147,10 +196,12 @@ class Engine:
                     await self._sleep(3600)
                     continue
                 self._setup_locale()
+                await self._sync_dns()
                 if time.time() - last_rotation_check > ROTATION_CHECK_S:
                     self.ensure_persona()
                     self.store.prune()
                     last_rotation_check = time.time()
+                await self._probe_trackers()
                 now = dt.datetime.now()
                 budget, scheduler = self._pacing(now)
                 budget.update(now, self.rate())
@@ -184,8 +235,10 @@ class Engine:
             if module.name in BROWSER_MODULES:
                 if self.browser is None:
                     self.browser = Browser(self.data_dir, self.domain_blocklist, self.locale.tag, self.locale.region,
-                                           self.headless)
-                await self.browser.use_persona(self.persona_key().replace(":", "-"))
+                                           self.headless, load_images=bool(self.store.get("load_images")),
+                                           proxy_port=self.proxy.port if self.proxy else None)
+                self.browser.load_images = bool(self.store.get("load_images"))
+                await self.browser.use_persona(self.persona_key("SITES").replace(":", "-"))
             result = await asyncio.wait_for(module.run(self.topic, self.rng), ACTION_TIMEOUT_S)
         except asyncio.TimeoutError:
             result = {"detail": f"[{self.topic}] {module.name} timed out", "success": False}
@@ -203,11 +256,21 @@ class Engine:
     async def close(self) -> None:
         if self.browser:
             await self.browser.close()
+        if self.proxy:
+            await self.proxy.stop()
 
+    # what the dashboard shows ------------------------------------------------------------------------------------
     def status(self) -> dict:
         b = self._budget
+        snaps = self.store.snapshots()
+        cfg = self.store.get("dns")
         return {"state": self.state, "current": self.current, "topic": self.topic, "next_at": self.next_at,
                 "rate": self.rate(), "budget": round(b.balance, 2) if b else None,
-                "capacity": b.capacity if b else None, "persona": self.persona(),
+                "capacity": b.capacity if b else None, "persona": self.persona("WEIGHTS"),
                 "holds": self.health.holds(), "locale": self.locale.tag,
-                "blocklist_failed": self.query_blocklist.load_failed(self.locale.tag)}
+                "blocklist_failed": self.query_blocklist.load_failed(self.locale.tag),
+                "drift": adversarial.drift(snaps), "control": adversarial.control_divergence(snaps),
+                "last_import_at": self.store.last_import_at(), "trackers": self.tracker_state,
+                "dns": {"mode": cfg["mode"], "active": self.router.active,
+                        "incomplete": cfg["mode"] != "system" and not self.router.active,
+                        "fallback": self.router.clock() < self.router.down_until}}

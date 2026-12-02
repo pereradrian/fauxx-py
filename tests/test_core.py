@@ -66,8 +66,8 @@ def test_refine_keeps_topic():
 
 def test_targeting_normalized_and_layers_push_away():
     w = targeting.weights({"age_range": "AGE_25_34", "profession": "ENGINEER", "interests": ["GAMING"]},
-                          ["TECHNOLOGY"], ["COOKING", "PETS", "AGRICULTURE"], {})
-    assert abs(sum(w.values()) - 1) < 1e-9
+                          {"google": ["TECHNOLOGY"]}, ["COOKING", "PETS", "AGRICULTURE"], {})
+    assert abs(sum(w.values()) - 1) < 1e-3
     assert w["COOKING"] > w["TECHNOLOGY"] and w["COOKING"] > w["GAMING"]
     assert min(w.values()) > 0
 

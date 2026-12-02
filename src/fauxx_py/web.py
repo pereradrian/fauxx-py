@@ -1,7 +1,7 @@
 """The live dashboard and its JSON API (FastAPI). The engine runs in the same event loop.
 
-Access: every route answers only a request from this machine or one carrying the gateway token (gateway_signin.py,
-the home framework's rule). Standalone it listens on 127.0.0.1 only, so the dashboard is for this computer alone.
+Access: every route except /health answers only a request from this machine or one carrying the gateway token
+(gateway_signin.py). Standalone it listens on 127.0.0.1 only, so the dashboard is for this computer alone.
 """
 from __future__ import annotations
 
@@ -12,15 +12,20 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
-from . import __version__, assets, importers
+from . import __version__, assets, custompool, dns, importers, logexport
 from .engine import Engine
 from .gateway_signin import came_through_gateway
+from .mapper import map_interest
 from .queries import CATEGORIES
-from .store import INTENSITIES, MODULES, Store
+from .store import (ENGINES, INTENSITIES, LOG_RETENTION_CHOICES, MIN_ACTIVE_ENGINES, MODULES, THEMES, UI_LANGUAGES,
+                    Store)
 
 MAX_UPLOAD = 20 * 1024 * 1024
+MAX_CUSTOM_INTERESTS, MAX_INTEREST_LENGTH = 20, 60
+ISSUES_URL = "https://github.com/pereradrian/fauxx-py/issues/new"
+GITHUB_BODY_LIMIT = 6000
 
 
 def options() -> dict:
@@ -29,8 +34,11 @@ def options() -> dict:
     for tag in ("es", "fr", "ru"):
         regions |= {t["region"] for t in assets.localized("persona_templates", tag)}
     return {"categories": CATEGORIES, "ages": dims["age"], "professions": dims["profession"], "regions": sorted(regions),
-            "genders": ["", "MALE", "FEMALE", "OTHER"], "intensities": INTENSITIES, "modules": MODULES,
-            "engines": ["google", "bing", "duckduckgo", "yahoo", "yandex"], "locales": list(assets.LOCALES)}
+            "genders": ["", "MALE", "FEMALE", "PREFER_NOT_TO_SAY"], "intensities": INTENSITIES, "modules": MODULES,
+            "engines": ENGINES, "min_engines": MIN_ACTIVE_ENGINES, "locales": list(assets.LOCALES), "themes": THEMES,
+            "ui_languages": UI_LANGUAGES, "retention": LOG_RETENTION_CHOICES, "doh_presets": {k: v[0] for k, v in dns.PRESETS.items()},
+            "dns_modes": ["system", "doh", "plain"], "log_types": ["SEARCH_QUERY", "PAGE_VISIT", "COOKIE_HARVEST",
+                                                                  "DNS_LOOKUP", "PERSONA_ROTATE"]}
 
 
 def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True) -> FastAPI:
@@ -53,10 +61,11 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):
-        # /health (status and version only) stays open: the framework's liveness control from neighbour containers.
+        # /health (status and version only) stays open: the liveness control a proxy or a neighbour container uses.
         if request.url.path != "/health" and not came_through_gateway(request.headers,
                                                                        request.client.host if request.client else ""):
-            return JSONResponse({"detail": "open the dashboard on this machine, or through a proxy that sends the gateway token"}, status_code=403)
+            return JSONResponse({"detail": "open the dashboard on this machine, or through a proxy that sends the gateway token"},
+                                status_code=403)
         return await call_next(request)
 
     @app.get("/health")
@@ -72,17 +81,38 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         now = time.time()
         midnight = dt.datetime.combine(dt.date.today(), dt.time()).timestamp()
         weights = engine.weights()
+        base = engine_baseline()
         return {"version": __version__, "engine": engine.status(), "settings": store.settings(),
-                "hour": store.summary(now - 3600), "today": store.summary(midnight), "week": store.count_since(now - 7 * 86400),
-                "weights": dict(sorted(weights.items(), key=lambda kv: -kv[1]))}
+                "imported": store.imported(), "hour": store.summary(now - 3600), "today": store.summary(midnight),
+                "week": store.count_since(now - 7 * 86400),
+                "weights": dict(sorted(weights.items(), key=lambda kv: -kv[1])), "baseline": base}
+
+    def engine_baseline() -> dict:
+        from . import targeting
+        return targeting.baseline()
 
     @app.get("/api/actions")
-    def actions(limit: int = 50):
-        return store.recent(max(1, min(limit, 500)))
+    def actions(limit: int = 50, type: str | None = None, category: str | None = None, ok: str | None = None):
+        success = None if ok in (None, "") else ok in ("1", "true", "ok")
+        return store.recent(max(1, min(limit, 1000)), type or None, category or None, success)
+
+    @app.get("/api/log/export")
+    def export(scrub: bool = True, limit: int = 1000, target: str = "text"):
+        rows = store.recent(max(1, min(limit, 5000)))
+        text = logexport.render(rows, scrub, __version__)
+        if target == "github":
+            body = "```\n" + text[:GITHUB_BODY_LIMIT] + "\n```" if len(text) <= GITHUB_BODY_LIMIT else ""
+            from urllib.parse import quote
+            return {"url": f"{ISSUES_URL}?title={quote('Bug report')}&body={quote(body)}", "embedded": bool(body), "text": text}
+        return PlainTextResponse(text, headers={"Content-Disposition": 'attachment; filename="fauxx-log.txt"'})
 
     @app.get("/api/options")
     def get_options():
         return options()
+
+    @app.get("/api/labels")
+    def labels():
+        return assets.load("labels.json")
 
     @app.post("/api/settings")
     async def post_settings(request: Request):
@@ -99,28 +129,66 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
             if not (0 <= start <= 23 and 1 <= end <= 24 and start != end):
                 raise HTTPException(400, "active hours must be two different hours, 0-24")
             store.set("active_hours", [start, end])
-        if "locale" in body:
-            if body["locale"] not in opts["locales"]:
-                raise HTTPException(400, "unknown language")
-            store.set("locale", body["locale"])
-        for key, names in (("modules", MODULES), ("engines", opts["engines"]), ("layers", ["self_report", "ad_import", "personas"])):
+        for key, allowed in (("locale", opts["locales"]), ("ui_language", opts["ui_languages"]), ("theme", opts["themes"])):
+            if key in body:
+                if body[key] not in allowed:
+                    raise HTTPException(400, f"unknown {key}")
+                store.set(key, body[key])
+        if "log_retention_days" in body:
+            if int(body["log_retention_days"]) not in LOG_RETENTION_CHOICES:
+                raise HTTPException(400, "unsupported retention")
+            store.set("log_retention_days", int(body["log_retention_days"]))
+        for key in ("load_images", "adversarial", "consented", "onboarded"):
+            if key in body:
+                store.set(key, bool(body[key]))
+        for key, names in (("modules", MODULES), ("engines", ENGINES), ("layers", ["self_report", "ad_import", "personas"])):
             if key in body:
                 current = store.get(key)
                 current.update({k: bool(v) for k, v in body[key].items() if k in names})
+                if key == "engines" and sum(current.values()) < MIN_ACTIVE_ENGINES:
+                    raise HTTPException(400, f"at least {MIN_ACTIVE_ENGINES} search engines stay active: each persona has a "
+                                             "usual engine but sometimes searches elsewhere")
                 store.set(key, current)
+        if "dns" in body:
+            store.set("dns", validated_dns(body["dns"], store.get("dns")))
         engine.poke()
         return store.settings()
+
+    def validated_dns(new: dict, old: dict) -> dict:
+        cfg = dict(old)
+        for key in ("mode", "doh_provider", "doh_url", "doh_ip", "plain_server"):
+            if key in new:
+                cfg[key] = str(new[key]).strip()
+        for key in ("skip_cert_check", "route_noise", "strict"):
+            if key in new:
+                cfg[key] = bool(new[key])
+        if cfg["mode"] not in ("system", "doh", "plain"):
+            raise HTTPException(400, "unknown DNS mode")
+        if cfg["doh_provider"] != "custom" and cfg["doh_provider"] not in dns.PRESETS:
+            raise HTTPException(400, "unknown DNS provider")
+        if cfg["doh_ip"] and dns._parse_ip(cfg["doh_ip"]) is None:
+            raise HTTPException(400, "the server IP is not an IP address")
+        if cfg["mode"] == "doh" and cfg["doh_provider"] == "custom" and not dns.valid_doh_url(cfg["doh_url"], cfg["doh_ip"]):
+            raise HTTPException(400, "use https://, or http:// for a resolver on your private network")
+        if cfg["mode"] == "plain" and dns.parse_plain_server(cfg["plain_server"]) is None:
+            raise HTTPException(400, "use an IP address, optionally with :port")
+        return cfg
 
     @app.post("/api/profile")
     async def post_profile(request: Request):
         body = await request.json()
         opts = options()
+        custom = [str(t).strip()[:MAX_INTEREST_LENGTH] for t in body.get("custom_interests", []) if str(t).strip()]
         profile = {"age_range": body.get("age_range") or None, "profession": body.get("profession") or None,
                    "region": body.get("region") or None, "gender": body.get("gender") or None,
-                   "interests": [c for c in body.get("interests", []) if c in opts["categories"]]}
-        for key, allowed in (("age_range", opts["ages"]), ("profession", opts["professions"]), ("region", opts["regions"])):
+                   "interests": [c for c in body.get("interests", []) if c in opts["categories"]],
+                   "custom_interests": list(dict.fromkeys(custom))[:MAX_CUSTOM_INTERESTS]}
+        for key, allowed in (("age_range", opts["ages"]), ("profession", opts["professions"]), ("region", opts["regions"]),
+                             ("gender", opts["genders"])):
             if profile[key] and profile[key] not in allowed:
                 raise HTTPException(400, f"unknown {key}")
+        if any(engine.query_blocklist.is_blocked_any_locale(t) for t in profile["custom_interests"]):
+            raise HTTPException(400, "one of the interests is on the safety blocklist")
         store.set("profile", profile)
         engine.poke()
         return profile
@@ -131,19 +199,23 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         engine.poke()
         return {"ok": True}
 
+    @app.post("/api/interests/preview")
+    async def preview_interests(request: Request):
+        texts = (await request.json()).get("interests", [])[:MAX_CUSTOM_INTERESTS]
+        return [m.__dict__ for m in map(map_interest, texts)]
+
     @app.post("/api/import/text")
     async def import_text(request: Request):
-        cats = importers.from_text((await request.json()).get("text", ""))
+        body = await request.json()
+        cats = importers.from_text(body.get("text", ""))
         if not cats:
             raise HTTPException(400, "No line matched a category; nothing was saved.")
-        imported = store.get("imported") or {}
-        imported["google"] = cats
-        store.set("imported", imported)
+        store.add_snapshot("google", "CONTROL" if body.get("control") else "POISONED", cats)
         engine.poke()
-        return {"platform": "google", "categories": cats}
+        return {"platform": "google", "categories": cats, "control": bool(body.get("control"))}
 
     @app.post("/api/import/file")
-    async def import_file(request: Request, name: str = "export.json"):
+    async def import_file(request: Request, name: str = "export.json", control: bool = False):
         body = await request.body()
         if len(body) > MAX_UPLOAD:
             raise HTTPException(413, "file too large")
@@ -151,22 +223,51 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
             platform, cats = importers.from_file(name, body)
         except (ValueError, KeyError) as e:
             raise HTTPException(400, str(e)) from None
-        imported = store.get("imported") or {}
-        imported[platform] = cats
-        store.set("imported", imported)
+        store.add_snapshot(platform, "CONTROL" if control else "POISONED", cats)
         engine.poke()
-        return {"platform": platform, "categories": cats}
+        return {"platform": platform, "categories": cats, "control": control}
 
     @app.delete("/api/import")
     def delete_import():
-        store.set("imported", {})
+        store.clear_snapshots()
         engine.poke()
         return {"ok": True}
+
+    @app.post("/api/custom-pool/{kind}")
+    async def add_custom(kind: str, request: Request):
+        if kind not in ("searches", "sites"):
+            raise HTTPException(404, "unknown pool")
+        pool = store.get("custom_pool")
+        text = (await request.json()).get("text", "")
+        if kind == "searches":
+            validate = lambda raw: custompool.validate_query(raw, engine.query_blocklist.is_blocked_any_locale)  # noqa: E731
+        else:
+            validate = lambda raw: custompool.validate_url(raw, engine.domain_blocklist.is_url_blocked)  # noqa: E731
+        pool[kind], results = custompool.add_lines(pool[kind], text, validate)
+        store.set("custom_pool", pool)
+        engine.poke()
+        return {"results": results, "pool": pool}
+
+    @app.delete("/api/custom-pool/{kind}")
+    async def delete_custom(kind: str, value: str | None = None):
+        if kind not in ("searches", "sites"):
+            raise HTTPException(404, "unknown pool")
+        pool = store.get("custom_pool")
+        pool[kind] = [e for e in pool[kind] if e != value] if value is not None else []
+        store.set("custom_pool", pool)
+        return pool
 
     @app.post("/api/persona/rotate")
     def rotate():
         engine.ensure_persona(force=True)
         engine.poke()
         return engine.persona()
+
+    @app.delete("/api/data")
+    def clear_all():
+        store.clear_all_data()
+        engine.topic = None
+        engine.poke()
+        return {"ok": True}
 
     return app

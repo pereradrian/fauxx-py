@@ -1,5 +1,5 @@
-"""Local state in one SQLite file: settings, the action log, personas, URL/engine health and the imported profile.
-Nothing leaves the machine."""
+"""Local state in one SQLite file: settings, the action log, personas, ad-profile snapshots, URL/engine health and the
+custom pool. Nothing leaves the machine."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,12 @@ from pathlib import Path
 
 INTENSITIES = {"low": 12, "medium": 60, "high": 200, "max": 500}
 MODULES = ["search", "ad_pollution", "cookie_saturation", "dns_noise"]
-RETENTION_DAYS = 30
+ENGINES = ["google", "bing", "duckduckgo", "yahoo", "yandex"]
+MIN_ACTIVE_ENGINES = 2
+LOG_RETENTION_CHOICES = [1, 3, 7, 14, 30, 90]
+IMPORT_MAX_AGE_DAYS = 90
+THEMES = ["system", "light", "dark"]
+UI_LANGUAGES = ["system", "en", "es", "fr", "ru"]
 
 
 def system_language() -> str:
@@ -21,16 +26,27 @@ def system_language() -> str:
     return tag if tag in ("en", "es", "fr", "ru") else "en"
 
 
+DNS_DEFAULTS = {"mode": "system", "doh_provider": "quad9", "doh_url": "", "doh_ip": "", "skip_cert_check": False,
+                "plain_server": "", "route_noise": False, "strict": False}
+
 DEFAULTS = {
     "running": True,
     "intensity": "medium",
     "active_hours": [7, 23],
     "locale": system_language(),
+    "ui_language": "system",
+    "theme": "system",
+    "log_retention_days": 7,
+    "load_images": True,  # Fauxx defaults to off to save phone data; a desktop has no such cap and pixel trackers need images
     "modules": {m: True for m in MODULES},
-    "engines": {e: True for e in ["google", "bing", "duckduckgo", "yahoo", "yandex"]},
+    "engines": {e: True for e in ENGINES},
     "layers": {"self_report": True, "ad_import": True, "personas": True},
+    "adversarial": False,
     "profile": None,
-    "imported": {},
+    "custom_pool": {"searches": [], "sites": []},
+    "dns": DNS_DEFAULTS,
+    "consented": False,
+    "onboarded": False,
 }
 
 SCHEMA = """
@@ -40,6 +56,8 @@ CREATE TABLE IF NOT EXISTS actions (id INTEGER PRIMARY KEY, at REAL NOT NULL, ty
 CREATE INDEX IF NOT EXISTS actions_at ON actions(at);
 CREATE TABLE IF NOT EXISTS personas (id TEXT PRIMARY KEY, data TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS health (key TEXT PRIMARY KEY, kind TEXT, strikes INTEGER, last_failure REAL, until REAL);
+CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY, platform TEXT NOT NULL, series TEXT NOT NULL,
+    at REAL NOT NULL, categories TEXT NOT NULL);
 """
 
 
@@ -50,13 +68,26 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
         self.lock = threading.Lock()
+        self._migrate_imports()
+
+    def _migrate_imports(self) -> None:
+        """Version 0.1.0 kept the import as a setting; it becomes the first snapshot."""
+        old = self.db.execute("SELECT value FROM settings WHERE key='imported'").fetchone()
+        if old:
+            for platform, cats in (json.loads(old[0]) or {}).items():
+                self.add_snapshot(platform, "POISONED", cats)
+            self.db.execute("DELETE FROM settings WHERE key='imported'")
 
     # settings -------------------------------------------------------------------------------------------------
     def get(self, key: str):
         row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
         if row is None:
             return json.loads(json.dumps(DEFAULTS.get(key)))
-        return json.loads(row[0])
+        value = json.loads(row[0])
+        default = DEFAULTS.get(key)
+        if isinstance(default, dict) and isinstance(value, dict):
+            return {**json.loads(json.dumps(default)), **value}  # a setting added later keeps its default
+        return value
 
     def set(self, key: str, value) -> None:
         with self.lock:
@@ -81,9 +112,16 @@ class Store:
             self.db.execute("INSERT INTO actions(at,type,category,detail,success,meta) VALUES(?,?,?,?,?,?)",
                             (at or time.time(), type_, category, detail, int(success), json.dumps(meta or {})))
 
-    def recent(self, limit: int = 50) -> list[dict]:
-        rows = self.db.execute("SELECT at,type,category,detail,success,meta FROM actions ORDER BY id DESC LIMIT ?",
-                               (limit,)).fetchall()
+    def recent(self, limit: int = 50, type_: str | None = None, category: str | None = None,
+               success: bool | None = None) -> list[dict]:
+        sql, args = "SELECT at,type,category,detail,success,meta FROM actions WHERE 1=1", []
+        if type_:
+            sql, args = sql + " AND type=?", args + [type_]
+        if category:
+            sql, args = sql + " AND category=?", args + [category]
+        if success is not None:
+            sql, args = sql + " AND success=?", args + [int(success)]
+        rows = self.db.execute(sql + " ORDER BY id DESC LIMIT ?", args + [limit]).fetchall()
         return [{"at": r[0], "type": r[1], "category": r[2], "detail": r[3], "success": bool(r[4]),
                  "meta": json.loads(r[5] or "{}")} for r in rows]
 
@@ -103,12 +141,19 @@ class Store:
         return out
 
     def prune(self, now: float | None = None) -> None:
+        days = int(self.get("log_retention_days") or 7)
         with self.lock:
-            self.db.execute("DELETE FROM actions WHERE at<?", ((now or time.time()) - RETENTION_DAYS * 86400,))
+            self.db.execute("DELETE FROM actions WHERE at<?", ((now or time.time()) - days * 86400,))
 
     # personas -------------------------------------------------------------------------------------------------
     def active_persona(self) -> dict | None:
         row = self.db.execute("SELECT data FROM personas WHERE active=1").fetchone()
+        return json.loads(row[0]) if row else None
+
+    def previous_persona(self) -> dict | None:
+        """The persona before the active one (it keeps serving channels whose adoption lag has not elapsed)."""
+        row = self.db.execute("SELECT data FROM personas WHERE active=0 ORDER BY json_extract(data,'$.created_at') DESC "
+                              "LIMIT 1").fetchone()
         return json.loads(row[0]) if row else None
 
     def recent_personas(self, limit: int = 4) -> list[dict]:
@@ -119,6 +164,34 @@ class Store:
         with self.lock:
             self.db.execute("UPDATE personas SET active=0")
             self.db.execute("INSERT OR REPLACE INTO personas(id,data,active) VALUES(?,?,1)", (persona["id"], json.dumps(persona)))
+
+    # ad-profile snapshots (Layer 2) --------------------------------------------------------------------------
+    def add_snapshot(self, platform: str, series: str, categories: list[str], at: float | None = None) -> None:
+        with self.lock:
+            self.db.execute("INSERT INTO snapshots(platform,series,at,categories) VALUES(?,?,?,?)",
+                            (platform, series, at or time.time(), json.dumps(sorted(set(categories)))))
+
+    def snapshots(self) -> list[dict]:
+        return [{"platform": r[0], "series": r[1], "at": r[2], "categories": json.loads(r[3])}
+                for r in self.db.execute("SELECT platform,series,at,categories FROM snapshots ORDER BY at")]
+
+    def imported(self, now: float | None = None) -> dict[str, list[str]]:
+        """Each platform's latest POISONED import, ignoring any older than IMPORT_MAX_AGE_DAYS."""
+        now = now or time.time()
+        out: dict[str, tuple[float, list[str]]] = {}
+        for s in self.snapshots():
+            if s["series"] == "POISONED" and now - s["at"] <= IMPORT_MAX_AGE_DAYS * 86400:
+                if s["platform"] not in out or s["at"] >= out[s["platform"]][0]:
+                    out[s["platform"]] = (s["at"], s["categories"])
+        return {p: v[1] for p, v in out.items()}
+
+    def last_import_at(self) -> float | None:
+        row = self.db.execute("SELECT MAX(at) FROM snapshots").fetchone()
+        return row[0]
+
+    def clear_snapshots(self) -> None:
+        with self.lock:
+            self.db.execute("DELETE FROM snapshots")
 
     # health ---------------------------------------------------------------------------------------------------
     def health(self) -> dict[str, dict]:
@@ -132,3 +205,10 @@ class Store:
             else:
                 self.db.execute("INSERT OR REPLACE INTO health VALUES(?,?,?,?,?)",
                                 (key, record["kind"], record["strikes"], record["last_failure"], record["until"]))
+
+    # clear everything the user entered or the engine learned (keeps preferences) ------------------------------
+    def clear_all_data(self) -> None:
+        with self.lock:
+            for table in ("actions", "personas", "health", "snapshots"):
+                self.db.execute(f"DELETE FROM {table}")
+            self.db.execute("DELETE FROM settings WHERE key IN ('profile','custom_pool','consented','onboarded')")

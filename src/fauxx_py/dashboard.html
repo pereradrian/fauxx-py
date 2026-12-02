@@ -5,107 +5,394 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fauxx-py</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#667085;--line:#e3e6ec;--accent:#3b5bdb;--ok:#2b8a3e;--bad:#c92a2a;--bar:#91a7ff}
-@media (prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b1f29;--fg:#e6e9f0;--muted:#98a2b3;--line:#2b3140;--accent:#748ffc;--ok:#69db7c;--bad:#ff8787;--bar:#4c6ef5}}
+:root{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--muted:#667085;--line:#e3e6ec;--accent:#3b5bdb;--ok:#2b8a3e;--bad:#c92a2a;--warn:#b26a00;--bar:#91a7ff;--warnbg:#fff4e0}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#12151c;--card:#1b1f29;--fg:#e6e9f0;--muted:#98a2b3;--line:#2b3140;--accent:#748ffc;--ok:#69db7c;--bad:#ff8787;--warn:#ffc078;--bar:#4c6ef5;--warnbg:#3a2d12}}
+:root[data-theme=dark]{--bg:#12151c;--card:#1b1f29;--fg:#e6e9f0;--muted:#98a2b3;--line:#2b3140;--accent:#748ffc;--ok:#69db7c;--bad:#ff8787;--warn:#ffc078;--bar:#4c6ef5;--warnbg:#3a2d12}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--line);background:var(--card)}
-h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 10px}main{display:grid;gap:16px;padding:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));max-width:1400px;margin:0 auto}
-section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.wide{grid-column:1/-1}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 10px}h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+nav a{padding:6px 12px;border-radius:6px;color:var(--fg);text-decoration:none;cursor:pointer}nav a.on{background:var(--accent);color:#fff}
+main{display:grid;gap:16px;padding:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));max-width:1400px;margin:0 auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}.wide{grid-column:1/-1}.page{display:none}.page.on{display:contents}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.kpi b{display:block;font-size:22px}.kpi span{color:var(--muted);font-size:12px}
 .pill{display:inline-block;padding:2px 8px;border-radius:99px;border:1px solid var(--line);font-size:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}.muted{color:var(--muted)}
-.bar{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center;font-size:12px;margin:3px 0}.bar i{display:block;height:10px;border-radius:5px;background:var(--bar)}
+.alert{background:var(--warnbg);color:var(--warn);border:1px solid var(--warn);border-radius:8px;padding:8px 12px;margin:0 0 8px}
+.bar{display:grid;grid-template-columns:150px 1fr 56px;gap:8px;align-items:center;font-size:12px;margin:3px 0}.bar i{display:block;height:10px;border-radius:5px;background:var(--bar)}
+.bar .track{position:relative}.bar .base{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--fg);opacity:.5}
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}td.d{word-break:break-word}
-.scroll{overflow-x:auto}label{display:block;margin:6px 0}select,input,textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
-button{cursor:pointer;background:var(--accent);color:#fff;border:0}button.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.scroll{overflow-x:auto}label{display:block;margin:6px 0}select,input[type=text],input[type=number],textarea,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+button{cursor:pointer;background:var(--accent);color:#fff;border:0}button.sec{background:transparent;color:var(--fg);border:1px solid var(--line)}button.danger{background:var(--bad)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.checks{display:flex;flex-wrap:wrap;gap:4px 14px}.checks label{margin:2px 0}
-textarea{width:100%;min-height:70px}#msg{min-height:1em}
+textarea{width:100%;min-height:70px}input[type=text]{width:100%}#msg{min-height:1.2em;padding:0 16px}
+.faq details{border-bottom:1px solid var(--line);padding:6px 0}.faq summary{cursor:pointer;font-weight:600}.faq p{margin:6px 0;white-space:pre-line}
+#onboard{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:5}
+#onboard.on{display:flex}#onboard .card{background:var(--card);border-radius:12px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:20px}
+.chip{display:inline-block;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:12px;margin:2px}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>fauxx-py <span class="muted" id="ver"></span></h1><div class="muted">Data poisoning for your everyday tracking (Python port of Fauxx)</div></div>
-  <div class="row"><span class="pill" id="state">…</span><button id="toggle">Pause</button></div>
+  <div><h1>fauxx-py <span class="muted" id="ver"></span></h1><div class="muted" data-t="tagline"></div></div>
+  <div class="row"><span class="pill" id="state">…</span><button id="toggle"></button></div>
 </header>
+<nav id="nav"></nav>
+<div id="msg"></div>
 <main>
-  <section class="wide"><div class="kpis">
-    <div class="kpi"><b id="k-hour">–</b><span>actions last hour</span></div>
-    <div class="kpi"><b id="k-today">–</b><span>actions today</span></div>
-    <div class="kpi"><b id="k-week">–</b><span>last 7 days</span></div>
-    <div class="kpi"><b id="k-rate">–</b><span>target per hour (weekly average)</span></div>
-    <div class="kpi"><b id="k-budget">–</b><span>budget saved</span></div>
-    <div class="kpi"><b id="k-next">–</b><span>next action</span></div>
-  </div><p class="muted" id="topic"></p></section>
-
-  <section><h2>Current persona</h2><div id="persona" class="muted">–</div>
-    <div class="row" style="margin-top:8px"><button class="sec" id="rotate">Rotate persona now</button></div>
-    <h2 style="margin-top:14px">Held back after bot checks / failures</h2><div id="holds" class="muted">none</div></section>
-
-  <section><h2>Category weights (what the decoys are about)</h2><div id="weights"></div></section>
-
-  <section><h2>Today by type</h2><div id="types"></div></section>
-
-  <section class="wide"><h2>Recent activity</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Type</th><th>Category</th><th>Detail</th><th></th></tr></thead><tbody id="log"></tbody></table></div></section>
-
-  <section><h2>Settings</h2>
-    <label>Intensity <select id="intensity"></select></label>
-    <label>Active hours <input id="h1" type="number" min="0" max="23" style="width:70px"> to <input id="h2" type="number" min="1" max="24" style="width:70px"></label>
-    <label>Noise language <select id="locale"></select></label>
-    <div class="muted">Modules</div><div class="checks" id="modules"></div>
-    <div class="muted" style="margin-top:6px">Search engines</div><div class="checks" id="engines"></div>
-    <div class="muted" style="margin-top:6px">Targeting layers</div><div class="checks" id="layers"></div>
-    <div class="row" style="margin-top:10px"><button id="save">Save settings</button></div></section>
-
-  <section><h2>Layer 1: about you (optional)</h2>
-    <p class="muted">The decoys steer AWAY from these. Stored only on this machine.</p>
-    <label>Age range <select id="age"></select></label><label>Profession <select id="prof"></select></label>
-    <label>Region <select id="region"></select></label><label>Gender <select id="gender"></select></label>
-    <div class="muted">Your real interests</div><div class="checks" id="interests"></div>
-    <div class="row" style="margin-top:10px"><button id="saveprof">Save</button><button class="sec" id="clearprof">Clear</button></div></section>
-
-  <section><h2>Layer 2: what the ad platforms think (optional)</h2>
-    <p class="muted">Paste the categories from Google My Ad Center, or upload a Google Takeout / Facebook "Download Your Information" export. Nothing is sent anywhere.</p>
-    <textarea id="paste" placeholder="One category per line"></textarea>
-    <div class="row"><button id="importtext">Import pasted text</button><input type="file" id="file"><button class="sec" id="clearimp">Clear imports</button></div>
-    <div id="imported" class="muted" style="margin-top:6px"></div></section>
+  <!-- DASHBOARD -->
+  <div class="page" id="p-dashboard">
+    <section class="wide"><div id="alerts"></div><div class="kpis">
+      <div class="kpi"><b id="k-hour">–</b><span data-t="k_hour"></span></div>
+      <div class="kpi"><b id="k-today">–</b><span data-t="k_today"></span></div>
+      <div class="kpi"><b id="k-week">–</b><span data-t="k_week"></span></div>
+      <div class="kpi"><b id="k-rate">–</b><span data-t="k_rate"></span></div>
+      <div class="kpi"><b id="k-budget">–</b><span data-t="k_budget"></span></div>
+      <div class="kpi"><b id="k-next">–</b><span data-t="k_next"></span></div>
+    </div><p class="muted" id="topic"></p></section>
+    <section><h2 data-t="persona"></h2><div id="persona" class="muted">–</div>
+      <div class="row" style="margin-top:8px"><button class="sec" id="rotate" data-t="rotate"></button></div>
+      <h3 data-t="holds"></h3><div id="holds" class="muted"></div></section>
+    <section><h2 data-t="drift"></h2><div id="drift"></div><h3 data-t="control"></h3><div id="control"></div>
+      <p class="muted" data-t="drift_note"></p></section>
+    <section><h2 data-t="weights"></h2><div id="weights"></div><p class="muted" data-t="weights_note"></p></section>
+    <section><h2 data-t="today_types"></h2><div id="types"></div></section>
+    <section class="wide"><h2 data-t="recent"></h2><div class="scroll"><table><tbody id="recent"></tbody></table></div></section>
+  </div>
+  <!-- TARGETING -->
+  <div class="page" id="p-targeting">
+    <section><h2 data-t="layers"></h2><div class="checks" id="layers"></div>
+      <label><input type="checkbox" id="adversarial"> <span data-t="adversarial"></span></label><p class="muted" data-t="adversarial_note"></p>
+      <div class="row"><button id="savelayers" data-t="save"></button></div></section>
+    <section><h2 data-t="l1_title"></h2><p class="muted" data-t="l1_note"></p>
+      <label><span data-t="age"></span> <select id="age"></select></label><label><span data-t="profession"></span> <select id="prof"></select></label>
+      <label><span data-t="region"></span> <select id="region"></select></label><label><span data-t="gender"></span> <select id="gender"></select></label>
+      <div class="muted" data-t="interests"></div><div class="checks" id="interests"></div>
+      <h3 data-t="custom_interests"></h3><textarea id="custom-int" placeholder="woodworking, cryptocurrency"></textarea><div id="int-map" class="muted"></div>
+      <div class="row" style="margin-top:8px"><button id="saveprof" data-t="save"></button><button class="sec" id="clearprof" data-t="clear"></button></div></section>
+    <section><h2 data-t="l2_title"></h2><p class="muted" data-t="l2_note"></p>
+      <textarea id="paste" data-ph="paste_ph"></textarea>
+      <label><input type="checkbox" id="ascontrol"> <span data-t="as_control"></span></label><p class="muted" data-t="as_control_note"></p>
+      <div class="row"><button id="importtext" data-t="import_text"></button><input type="file" id="file"><button class="sec" id="clearimp" data-t="clear_imports"></button></div>
+      <div id="imported" class="muted" style="margin-top:6px"></div></section>
+    <section><h2 data-t="pool_title"></h2><p class="muted" data-t="pool_note"></p>
+      <h3 data-t="pool_searches"></h3><div id="pool-searches"></div><textarea id="add-searches" data-ph="pool_ph_s"></textarea><button id="addsearches" data-t="add"></button>
+      <h3 data-t="pool_sites"></h3><div id="pool-sites"></div><textarea id="add-sites" data-ph="pool_ph_u"></textarea><button id="addsites" data-t="add"></button>
+      <div id="pool-result" class="muted"></div></section>
+  </div>
+  <!-- MODULES -->
+  <div class="page" id="p-modules">
+    <section><h2 data-t="modules"></h2><div id="modlist"></div><div class="row"><button id="savemods" data-t="save"></button></div></section>
+    <section><h2 data-t="engines"></h2><p class="muted" data-t="engines_note"></p><div class="checks" id="engines"></div>
+      <div class="row"><button id="saveengines" data-t="save"></button></div>
+      <h3 data-t="not_ported"></h3><p class="muted" data-t="not_ported_note"></p></section>
+  </div>
+  <!-- LOG -->
+  <div class="page" id="p-log">
+    <section class="wide"><h2 data-t="log"></h2>
+      <div class="row"><select id="f-type"></select><select id="f-cat"></select><select id="f-ok"></select>
+        <label style="margin:0"><input type="checkbox" id="scrub" checked> <span data-t="scrub"></span></label>
+        <button class="sec" id="ex-save" data-t="ex_save"></button><button class="sec" id="ex-copy" data-t="ex_copy"></button><button class="sec" id="ex-gh" data-t="ex_gh"></button></div>
+      <div class="scroll" style="margin-top:8px"><table><thead><tr><th data-t="time"></th><th data-t="type"></th><th data-t="category"></th><th data-t="detail"></th><th></th></tr></thead><tbody id="logrows"></tbody></table></div></section>
+  </div>
+  <!-- SETTINGS -->
+  <div class="page" id="p-settings">
+    <section><h2 data-t="settings"></h2>
+      <label><span data-t="intensity"></span> <select id="intensity"></select></label><p class="muted" data-t="intensity_note"></p>
+      <label><span data-t="hours"></span> <input id="h1" type="number" min="0" max="23" style="width:70px"> – <input id="h2" type="number" min="1" max="24" style="width:70px"></label>
+      <div id="narrow" class="alert" style="display:none" data-t="narrow"></div>
+      <label><span data-t="noise_lang"></span> <select id="locale"></select></label>
+      <label><span data-t="ui_lang"></span> <select id="uilang"></select></label>
+      <label><span data-t="theme"></span> <select id="theme"></select></label>
+      <label><span data-t="retention"></span> <select id="retention"></select></label>
+      <label><input type="checkbox" id="images"> <span data-t="images"></span></label><p class="muted" data-t="images_note"></p>
+      <div class="row"><button id="save" data-t="save"></button></div></section>
+    <section><h2 data-t="dns_title"></h2><p class="muted" data-t="dns_note"></p>
+      <label><span data-t="dns_mode"></span> <select id="dns-mode"></select></label>
+      <div id="dns-doh"><label><span data-t="dns_provider"></span> <select id="dns-prov"></select></label>
+        <div id="dns-custom"><label><span data-t="dns_url"></span><input type="text" id="dns-url" placeholder="https://dns.example.net/dns-query"></label>
+          <label><span data-t="dns_ip"></span><input type="text" id="dns-ip"></label>
+          <label><input type="checkbox" id="dns-skip"> <span data-t="dns_skip"></span></label></div></div>
+      <div id="dns-plain"><label><span data-t="dns_plain"></span><input type="text" id="dns-server" placeholder="192.168.1.2"></label><p class="muted" data-t="dns_plain_warn"></p></div>
+      <label><input type="checkbox" id="dns-noise"> <span data-t="dns_noise"></span></label>
+      <label><input type="checkbox" id="dns-strict"> <span data-t="dns_strict"></span></label>
+      <div class="row"><button id="savedns" data-t="save"></button></div></section>
+    <section><h2 data-t="data"></h2><p class="muted" data-t="clear_note"></p><button class="danger" id="cleardata" data-t="clear_all"></button></section>
+  </div>
+  <!-- ABOUT -->
+  <div class="page" id="p-about">
+    <section><h2 data-t="about"></h2><div id="about-body"></div></section>
+    <section class="faq"><h2 data-t="faq"></h2><div id="faq-body"></div></section>
+  </div>
 </main>
-<p id="msg" style="padding:0 16px"></p>
+<div id="onboard"><div class="card" id="onboard-card"></div></div>
 <script>
-const $=id=>document.getElementById(id);let S=null,O=null;
-const fmt=t=>new Date(t*1000).toLocaleString();
-async function api(path,opts={}){const r=await fetch(path,opts);if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail}catch(e){}throw new Error(m)}return r.json()}
-function say(m,bad){$('msg').textContent=m;$('msg').className=bad?'bad':'ok'}
-function opt(sel,items,val){sel.innerHTML='';items.forEach(i=>{const o=document.createElement('option');o.value=i;o.textContent=i||'—';sel.appendChild(o)});sel.value=val??''}
-function checks(box,names,state,prefix){box.innerHTML='';names.forEach(n=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" data-k="${n}" ${state[n]?'checked':''}> ${n.replaceAll('_',' ')}`;box.appendChild(l)})}
-function read(box){const o={};box.querySelectorAll('input').forEach(i=>o[i.dataset.k]=i.checked);return o}
-async function loadOptions(){O=await api('/api/options');const st=(await api('/api/status')).settings;
-  opt($('intensity'),Object.keys(O.intensities),st.intensity);opt($('locale'),O.locales,st.locale);$('h1').value=st.active_hours[0];$('h2').value=st.active_hours[1];
-  checks($('modules'),O.modules,st.modules);checks($('engines'),O.engines,st.engines);checks($('layers'),['self_report','ad_import','personas'],st.layers);
-  const p=st.profile||{};opt($('age'),['',...O.ages],p.age_range);opt($('prof'),['',...O.professions],p.profession);opt($('region'),['',...O.regions],p.region);opt($('gender'),O.genders,p.gender);
-  const ints={};(p.interests||[]).forEach(c=>ints[c]=true);checks($('interests'),O.categories,ints)}
-async function refresh(){try{S=await api('/api/status');const e=S.engine;
-  $('ver').textContent='v'+S.version;$('state').textContent=e.state+(e.current?': '+e.current:'');$('toggle').textContent=S.settings.running?'Pause':'Resume';
-  const sum=o=>Object.values(o.by_type).reduce((a,b)=>a+b,0);$('k-hour').textContent=sum(S.hour);$('k-today').textContent=sum(S.today);$('k-week').textContent=S.week;
-  $('k-rate').textContent=e.rate;$('k-budget').textContent=e.budget==null?'–':`${e.budget} / ${e.capacity}`;
-  $('k-next').textContent=e.next_at?Math.max(0,Math.round(e.next_at-Date.now()/1000))+' s':(e.state==='acting'?'now':'–');
-  $('topic').textContent=(e.topic?'Current topic: '+e.topic+'. ':'')+'Noise language: '+e.locale+(e.blocklist_failed?' — SAFETY BLOCKLIST FAILED TO LOAD, all searches blocked':'');
-  const p=e.persona;$('persona').innerHTML=p?`<b>${p.archetype}</b>: ${p.age_range}, ${p.profession}, ${p.region}<br>Interests: ${p.interests.join(', ')}<br><span class="muted">Until ${fmt(p.expires_at)}</span>`:'Layer 3 off: decoys follow the other layers only.';
-  const holds=Object.entries(e.holds);$('holds').innerHTML=holds.length?holds.map(([k,u])=>`${k.replace(/^[sdu]:/,'')} until ${fmt(u)}`).join('<br>'):'none';
-  const w=Object.entries(S.weights).slice(0,14),max=w.length?w[0][1]:1;$('weights').innerHTML=w.map(([c,v])=>`<div class="bar"><span>${c.replaceAll('_',' ').toLowerCase()}</span><i style="width:${(v/max*100).toFixed(1)}%"></i><span>${(v*100).toFixed(1)}%</span></div>`).join('');
-  const t=Object.entries(S.today.by_type),tm=Math.max(1,...t.map(x=>x[1]));$('types').innerHTML=t.length?t.map(([k,v])=>`<div class="bar"><span>${k.toLowerCase()}</span><i style="width:${v/tm*100}%"></i><span>${v}</span></div>`).join('')+`<p class="muted">${S.today.failed} failed</p>`:'<span class="muted">nothing yet today</span>';
-  const imp=S.settings.imported||{};$('imported').textContent=Object.keys(imp).length?Object.entries(imp).map(([k,v])=>`${k}: ${v.join(', ')}`).join(' · '):'No import.';
-  const rows=await api('/api/actions?limit=60');$('log').innerHTML=rows.map(r=>`<tr><td>${new Date(r.at*1000).toLocaleTimeString()}</td><td>${r.type.toLowerCase()}</td><td>${(r.category||'').toLowerCase()}</td><td class="d"></td><td class="${r.success?'ok':'bad'}">${r.success?'ok':'×'}</td></tr>`).join('');
-  [...$('log').querySelectorAll('td.d')].forEach((td,i)=>{const r=rows[i];td.textContent=r.detail+(r.meta&&Object.keys(r.meta).length?'  '+Object.entries(r.meta).filter(([k])=>k!=='module').map(([k,v])=>k+'='+v).join(' '):'')})
-}catch(err){$('state').textContent='offline: '+err.message}}
+const $=id=>document.getElementById(id);let S=null,O=null,L={},LANG='en',BASE_LANG=null;
+const I18N={
+en:{tagline:"Data poisoning for your everyday tracking (Python port of Fauxx)",pause:"Pause",resume:"Resume",save:"Save",saved:"Saved.",clear:"Clear",add:"Add",cancel:"Cancel",
+nav_dashboard:"Dashboard",nav_targeting:"Targeting",nav_modules:"Modules",nav_log:"Log",nav_settings:"Settings",nav_about:"About & FAQ",
+k_hour:"actions last hour",k_today:"actions today",k_week:"last 7 days",k_rate:"target per hour (weekly average)",k_budget:"budget saved",k_next:"next action",
+persona:"Active persona",rotate:"Rotate persona now",holds:"Held back after bot checks / failures",none:"none",
+drift:"Profile drift",control:"Poisoned vs control",drift_note:"Drift can reflect the platform retraining its own model, not only these decoys: an indicator of movement, not proof.",
+d_NOT_IMPORTED:"Import your ad profile (Targeting) to start tracking drift.",d_COLLECTING:"Collecting: needs a second import of the same platform.",d_NO_PROFILE:"Your imported profile is empty (are personalised ads off?).",d_AVAILABLE:"KL divergence from your first import:",
+c_COLLECTING:"Needs an import of a poisoned account and of a control account.",c_AVAILABLE:"KL divergence, poisoned vs control:",
+weights:"What the decoys are about",weights_note:"The bar is the share each category gets; the tick is the share it would get from popularity alone.",today_types:"Today by type",recent:"Recent activity",
+failed:"failed",no_activity:"nothing yet today",layers:"Targeting layers",self_report:"Layer 1: about you",ad_import:"Layer 2: ad-profile import",personas:"Layer 3: synthetic persona",
+adversarial:"Adversarial allocation (optional)",adversarial_note:"Puts noise where it most shifts what a broker would infer about the interests you hide, within a realism budget. A designed model, not measured broker data. Needs Layer 1 or 2.",
+l1_title:"Layer 1: about you (optional)",l1_note:"The decoys steer AWAY from these. Stored only on this machine.",age:"Age range",profession:"Profession",region:"Region",gender:"Gender",interests:"Your real interests",
+custom_interests:"Custom interests",int_map_to:"maps to",int_none:"no category: all categories are lightly damped",
+l2_title:"Layer 2: what the ad platforms think (optional)",l2_note:"Paste the categories from Google My Ad Center, or upload a Google Takeout / Facebook \"Download Your Information\" export. Nothing is sent anywhere. Imports older than 90 days stop counting.",
+paste_ph:"One category per line",as_control:"Import as control profile (A/B)",as_control_note:"Store the next import as a clean account you never poison, so the dashboard shows how far the decoys moved your real one.",
+import_text:"Import pasted text",clear_imports:"Clear imports",no_import:"No import.",
+pool_title:"Your searches and sites",pool_note:"Add your own search terms and websites (local news, searches in your language). They are mixed in (5% per entry, at most 30%) and pass the same safety checks.",
+pool_searches:"Searches",pool_sites:"Sites",pool_ph_s:"One search per line",pool_ph_u:"One website per line, e.g. example.com",
+r_blank:"blank",r_control:"has control characters or spaces",r_too_long:"too long",r_blocked:"on the safety blocklist",r_not_a_url:"not a web address",r_credentials:"has a user name or password",r_local_host:"a local or private address is not allowed",r_duplicate:"already in the list",r_full:"the list is full",
+modules:"Modules",m_search:"Search sessions",m_ad_pollution:"Ad pollution",m_cookie_saturation:"Cookie saturation",m_dns_noise:"DNS noise",
+m_search_d:"Decoy searches on the engines below, with refinements and result clicks",m_ad_pollution_d:"Ad-supported pages and advertisers' landing pages; never clicks ads",m_cookie_saturation_d:"Visits pages in many categories so trackers set cookies",m_dns_noise_d:"DNS lookups of decoy sites and the hosts their pages load",
+engines:"Search engines",engines_note:"Choose which engines receive decoy queries. At least 2 stay active: each persona has a usual engine but sometimes searches elsewhere.",
+not_ported:"Not in this port",not_ported_note:"GPS spoofing and Play app signals (Android only); fake device identity and off-screen drawing (they exist to defeat bot detection, which this project does not do).",
+log:"Action log",time:"Time",type:"Type",category:"Category",detail:"Detail",all:"all",ok_only:"succeeded",fail_only:"failed",scrub:"Scrub (hide queries and personal data)",ex_save:"Save to file",ex_copy:"Copy",ex_gh:"File a GitHub issue",copied:"Copied.",gh_copied:"Log too long to embed: copied to the clipboard, paste it into the issue.",
+t_SEARCH_QUERY:"search",t_PAGE_VISIT:"page visit",t_COOKIE_HARVEST:"cookie visit",t_DNS_LOOKUP:"DNS lookup",t_PERSONA_ROTATE:"persona",
+settings:"Settings",intensity:"Intensity",intensity_note:"Average actions per hour: Low 12, Medium 60, High 200, Max 500. Higher volume shortens the pause between unrelated topics, which can make the activity easier to spot.",hours:"Active hours",
+narrow:"A narrow activity window can itself be a trackable signal. Wider windows (12 h or more) are harder to tell from real use.",noise_lang:"Noise language (queries and sites)",ui_lang:"Dashboard language",theme:"Theme",
+th_system:"System",th_light:"Light",th_dark:"Dark",ui_system:"System default",retention:"Keep the log for",days:"days",images:"Load images on decoy pages",images_note:"On: pages load like in a real browser and pixel trackers record the visit. Off: saves data, but pixel trackers never see it. (Fauxx on a phone defaults to off; here to on.)",
+dns_title:"Custom DNS for the decoy browser",dns_note:"Look up the sites the decoy browser visits with a resolver you choose. Off by default (uses this machine's DNS).",dns_mode:"Resolver",dns_system:"This machine's DNS",dns_doh:"Encrypted (DNS-over-HTTPS)",dns_plain:"Unencrypted DNS server (IP address, optional :port)",dns_provider:"Provider",dns_custom:"Custom URL",dns_url:"DNS-over-HTTPS URL",dns_ip:"Server IP for your own URL (optional)",dns_skip:"Skip certificate check (self-hosted resolver with a self-signed certificate)",
+dns_plain_warn:"Plain DNS is not encrypted: your network and ISP can see the names it looks up.",dns_noise:"Also use it for DNS noise",dns_strict:"Never fall back to this machine's DNS",
+data:"Your data",clear_note:"Deletes the action log, your profile, imported ad profiles, personas, backoff holds and your own searches and sites. Settings stay.",clear_all:"Clear all data",clear_confirm:"Delete all of that permanently?",cleared:"Cleared.",
+about:"About & privacy",faq:"FAQ",
+w_trackers:"Trackers look blocked at the DNS level (a Pi-hole, NextDNS, AdGuard or a filtering router?). The pages load but the decoy signal never reaches the ad networks. Exempt this machine from DNS filtering.",
+w_dns_incomplete:"Custom DNS is selected but its settings are incomplete, so the system DNS is in use.",w_dns_fallback:"Your custom resolver is not answering: the system DNS is being used for a minute at a time.",
+w_nosafety:"The safety blocklist for this language failed to load: every search is blocked.",w_reimport:"Your ad-profile import is older than 90 days and no longer counts. Import again.",
+paused:"paused",waiting:"waiting",acting:"acting",
+ob_title:"Before you start",ob_intro:"fauxx-py will, in the background:",ob_b1:"Search diverse topics on Google, Bing, DuckDuckGo, Yahoo and Yandex",ob_b2:"Visit a variety of websites to broaden your browsing profile",ob_b3:"Generate DNS lookups across varied domains",ob_b4:"Use bandwidth and CPU on this machine",
+ob_foot:"Everything stays on this machine; nothing is uploaded. It runs from your network and IP, not your accounts. Automated searches and visits may go against some sites' terms of service, and a search engine may show captchas to your network: fauxx-py backs off and never tries to get around them.",
+ob_accept:"I understand, start",ob_profile:"Optionally tell us about yourself (Targeting page) so the decoys steer away from you. You can skip this.",ob_done:"You're set!",ob_go:"Open the dashboard",
+about_body:"fauxx-py is a Python port of Fauxx, the open-source Android app by digital-grease. It buries your real behavioural signal under plausible decoy activity (searches, page visits and DNS lookups) about things you are not interested in, so ad networks and data brokers cannot easily tell the real you from the fakes.\n\nEverything (profile, imports, log) stays on this machine in one database; nothing is sent anywhere. The decoys leave from your network address, not from your logged-in accounts. Layer 2 reads only the file or text you give it and never logs in to any platform.\n\nLicense: GNU AGPL-3.0, like Fauxx. Fauxx project: github.com/digital-grease/fauxx. This port: github.com/pereradrian/fauxx-py.",
+faq_list:[["Why doesn't this show up in my Google account or My Ad Center?","Because it is never signed in to your accounts, on purpose: Google's terms restrict automated use, and decoys through your real account could get it flagged. It targets profiling that needs no login (ad networks, data brokers, your ISP's DNS view). The Layer 2 import works the other way: it tells fauxx-py what the platforms already think, so the decoys steer away from it."],
+["What do the bot checks and the \"held back\" list mean?","Search engines and some sites show a captcha or refuse automated visits. fauxx-py stops, holds that engine or site back (an engine: 1 h, then 6 h, 1 day, 3 days) and never tries to solve or bypass it. A Google captcha covers your whole network address, so your own searches there may meet it too: untick Google under Modules if that bothers you."],
+["I use a DNS blocker (Pi-hole, NextDNS...). Does that matter?","Yes. The decoy signal travels in the requests a page makes to ad networks and analytics, which a blocker stops, so most of the effect is lost. The dashboard warns when it detects it. Exempt this machine, or point the decoy browser to a different resolver in Settings."],
+["Does custom DNS cover every lookup?","Everything the decoy browser loads goes through a local proxy that asks your resolver, and refuses destinations that resolve to private addresses. DNS noise uses it only if you tick the option. Unless \"never fall back\" is on, a resolver that stops answering hands lookups to this machine's DNS for a minute at a time."],
+["How does Layer 2 work, and where do I get the file?","Export your own data (Google Takeout with My Ad Center, or Facebook's Download Your Information, as JSON) or paste the categories from My Ad Center. The categories the platforms assigned you are suppressed (more if they did not move between two imports), the rest are boosted. Re-import now and then: imports older than 90 days stop counting."],
+["What does adversarial allocation do?","A designed model of what a broker would infer from the topic mix: it nudges the weights to lower that inference for the interests you hide, including through related topics, while staying close to the original mix and never touching sensitive attributes. It is a research aid, not a measured broker model."]]},
+es:{tagline:"Envenenamiento de datos para tu rastreo cotidiano (port en Python de Fauxx)",pause:"Pausar",resume:"Reanudar",save:"Guardar",saved:"Guardado.",clear:"Borrar",add:"Añadir",cancel:"Cancelar",
+nav_dashboard:"Panel",nav_targeting:"Objetivo",nav_modules:"Módulos",nav_log:"Registro",nav_settings:"Ajustes",nav_about:"Acerca de y FAQ",
+k_hour:"acciones en la última hora",k_today:"acciones hoy",k_week:"últimos 7 días",k_rate:"objetivo por hora (media semanal)",k_budget:"presupuesto ahorrado",k_next:"próxima acción",
+persona:"Persona activa",rotate:"Rotar persona ahora",holds:"En pausa tras comprobaciones anti-bot / fallos",none:"ninguno",
+drift:"Deriva del perfil",control:"Envenenado vs control",drift_note:"La deriva puede reflejar que la plataforma reentrena su modelo, no solo estos señuelos: un indicio de movimiento, no una prueba.",
+d_NOT_IMPORTED:"Importa tu perfil publicitario (Objetivo) para medir la deriva.",d_COLLECTING:"Recopilando: hace falta una segunda importación de la misma plataforma.",d_NO_PROFILE:"Tu perfil importado está vacío (¿anuncios personalizados desactivados?).",d_AVAILABLE:"Divergencia KL respecto a tu primera importación:",
+c_COLLECTING:"Hace falta importar una cuenta envenenada y una de control.",c_AVAILABLE:"Divergencia KL, envenenado vs control:",
+weights:"De qué tratan los señuelos",weights_note:"La barra es la cuota de cada categoría; la marca, la que tendría solo por popularidad.",today_types:"Hoy por tipo",recent:"Actividad reciente",
+failed:"fallidas",no_activity:"nada todavía hoy",layers:"Capas de objetivo",self_report:"Capa 1: sobre ti",ad_import:"Capa 2: importación del perfil publicitario",personas:"Capa 3: persona sintética",
+adversarial:"Asignación adversarial (opcional)",adversarial_note:"Coloca el ruido donde más cambia lo que un corredor de datos inferiría de los intereses que ocultas, dentro de un presupuesto de realismo. Un modelo diseñado, no datos medidos. Requiere la Capa 1 o 2.",
+l1_title:"Capa 1: sobre ti (opcional)",l1_note:"Los señuelos se alejan de esto. Se guarda solo en este equipo.",age:"Rango de edad",profession:"Profesión",region:"Región",gender:"Género",interests:"Tus intereses reales",
+custom_interests:"Intereses propios",int_map_to:"corresponde a",int_none:"sin categoría: todas se atenúan ligeramente",
+l2_title:"Capa 2: lo que creen las plataformas de anuncios (opcional)",l2_note:"Pega las categorías de Mi Centro de Anuncios de Google, o sube una exportación de Google Takeout / \"Descargar tu información\" de Facebook. No se envía nada. Las importaciones de más de 90 días dejan de contar.",
+paste_ph:"Una categoría por línea",as_control:"Importar como perfil de control (A/B)",as_control_note:"Guarda la próxima importación como una cuenta limpia que nunca envenenas, para ver cuánto han movido los señuelos la real.",
+import_text:"Importar texto pegado",clear_imports:"Borrar importaciones",no_import:"Sin importación.",
+pool_title:"Tus búsquedas y sitios",pool_note:"Añade tus propias búsquedas y sitios web (prensa local, búsquedas en tu idioma). Se mezclan (5 % por entrada, máximo 30 %) y pasan los mismos controles de seguridad.",
+pool_searches:"Búsquedas",pool_sites:"Sitios",pool_ph_s:"Una búsqueda por línea",pool_ph_u:"Un sitio por línea, p. ej. example.com",
+r_blank:"vacía",r_control:"tiene caracteres de control o espacios",r_too_long:"demasiado larga",r_blocked:"en la lista de bloqueo de seguridad",r_not_a_url:"no es una dirección web",r_credentials:"incluye usuario o contraseña",r_local_host:"no se permiten direcciones locales o privadas",r_duplicate:"ya está en la lista",r_full:"la lista está llena",
+modules:"Módulos",m_search:"Sesiones de búsqueda",m_ad_pollution:"Contaminación publicitaria",m_cookie_saturation:"Saturación de cookies",m_dns_noise:"Ruido DNS",
+m_search_d:"Búsquedas señuelo en los buscadores de abajo, con refinamientos y clics en resultados",m_ad_pollution_d:"Páginas con anuncios y páginas de destino de anunciantes; nunca hace clic en anuncios",m_cookie_saturation_d:"Visita páginas de muchas categorías para que los rastreadores pongan cookies",m_dns_noise_d:"Consultas DNS de sitios señuelo y de los hosts que cargan sus páginas",
+engines:"Buscadores",engines_note:"Elige qué buscadores reciben consultas señuelo. Al menos 2 siguen activos: cada persona tiene un buscador habitual pero a veces busca en otro.",
+not_ported:"No incluido en este port",not_ported_note:"Falsear el GPS y las señales de apps de Play (solo Android); identidad de dispositivo falsa y dibujado fuera de pantalla (existen para burlar la detección de bots, algo que este proyecto no hace).",
+log:"Registro de acciones",time:"Hora",type:"Tipo",category:"Categoría",detail:"Detalle",all:"todo",ok_only:"correctas",fail_only:"fallidas",scrub:"Depurar (oculta consultas y datos personales)",ex_save:"Guardar en archivo",ex_copy:"Copiar",ex_gh:"Abrir una incidencia en GitHub",copied:"Copiado.",gh_copied:"Registro demasiado largo para incrustar: copiado al portapapeles, pégalo en la incidencia.",
+t_SEARCH_QUERY:"búsqueda",t_PAGE_VISIT:"visita",t_COOKIE_HARVEST:"visita de cookies",t_DNS_LOOKUP:"consulta DNS",t_PERSONA_ROTATE:"persona",
+settings:"Ajustes",intensity:"Intensidad",intensity_note:"Acciones por hora de media: Baja 12, Media 60, Alta 200, Máx 500. Más volumen acorta la pausa entre temas distintos, y la actividad se detecta más fácil.",hours:"Horas activas",
+narrow:"Una ventana de actividad estrecha puede ser en sí una señal rastreable. Las ventanas amplias (12 h o más) se distinguen peor del uso real.",noise_lang:"Idioma del ruido (consultas y sitios)",ui_lang:"Idioma del panel",theme:"Tema",
+th_system:"Sistema",th_light:"Claro",th_dark:"Oscuro",ui_system:"Predeterminado del sistema",retention:"Conservar el registro",days:"días",images:"Cargar imágenes en las páginas señuelo",images_note:"Sí: las páginas cargan como en un navegador real y los rastreadores de píxel registran la visita. No: ahorra datos, pero esos rastreadores no la ven. (Fauxx en el móvil viene en no; aquí en sí.)",
+dns_title:"DNS propio para el navegador señuelo",dns_note:"Resuelve los sitios que visita el navegador señuelo con el servidor que elijas. Desactivado por defecto (usa el DNS de este equipo).",dns_mode:"Servidor",dns_system:"DNS de este equipo",dns_doh:"Cifrado (DNS sobre HTTPS)",dns_plain:"Servidor DNS sin cifrar (dirección IP, :puerto opcional)",dns_provider:"Proveedor",dns_custom:"URL propia",dns_url:"URL de DNS sobre HTTPS",dns_ip:"IP del servidor para tu URL (opcional)",dns_skip:"Omitir la comprobación del certificado (servidor propio con certificado autofirmado)",
+dns_plain_warn:"El DNS sin cifrar no está protegido: tu red y tu operador ven los nombres que consulta.",dns_noise:"Usarlo también para el ruido DNS",dns_strict:"No recurrir nunca al DNS de este equipo",
+data:"Tus datos",clear_note:"Borra el registro, tu perfil, los perfiles importados, las personas, las pausas y tus búsquedas y sitios. Los ajustes se conservan.",clear_all:"Borrar todos los datos",clear_confirm:"¿Borrar todo eso de forma permanente?",cleared:"Borrado.",
+about:"Acerca de y privacidad",faq:"Preguntas frecuentes",
+w_trackers:"Los rastreadores parecen bloqueados a nivel de DNS (¿Pi-hole, NextDNS, AdGuard o un router con filtro?). Las páginas cargan pero la señal señuelo no llega a las redes publicitarias. Excluye este equipo del filtrado DNS.",
+w_dns_incomplete:"Has elegido DNS propio pero su configuración está incompleta; se usa el DNS del sistema.",w_dns_fallback:"Tu servidor DNS no responde: se usa el DNS del sistema durante un minuto cada vez.",
+w_nosafety:"La lista de bloqueo de seguridad de este idioma no se cargó: toda búsqueda queda bloqueada.",w_reimport:"Tu importación del perfil publicitario tiene más de 90 días y ya no cuenta. Vuelve a importar.",
+paused:"en pausa",waiting:"esperando",acting:"actuando",
+ob_title:"Antes de empezar",ob_intro:"fauxx-py hará en segundo plano:",ob_b1:"Buscar temas variados en Google, Bing, DuckDuckGo, Yahoo y Yandex",ob_b2:"Visitar sitios web variados para ampliar tu perfil de navegación",ob_b3:"Generar consultas DNS de dominios variados",ob_b4:"Usar ancho de banda y CPU de este equipo",
+ob_foot:"Todo se queda en este equipo; no se sube nada. Sale desde tu red y tu IP, no desde tus cuentas. Las búsquedas y visitas automáticas pueden ir contra las condiciones de algunos sitios, y un buscador puede mostrar captchas a tu red: fauxx-py se retira y nunca intenta saltárselos.",
+ob_accept:"Lo entiendo, empezar",ob_profile:"Si quieres, cuéntanos algo sobre ti (página Objetivo) para que los señuelos se alejen de ti. Puedes saltarlo.",ob_done:"¡Listo!",ob_go:"Abrir el panel",
+about_body:"fauxx-py es un port en Python de Fauxx, la app Android de código abierto de digital-grease. Entierra tu señal real de comportamiento bajo actividad señuelo creíble (búsquedas, visitas y consultas DNS) sobre cosas que no te interesan, para que las redes publicitarias y los corredores de datos no distingan fácilmente al verdadero tú de los falsos.\n\nTodo (perfil, importaciones, registro) se queda en este equipo en una sola base de datos; no se envía nada. Los señuelos salen desde la dirección de tu red, no desde tus cuentas con sesión iniciada. La Capa 2 solo lee el archivo o texto que le das y nunca inicia sesión en ninguna plataforma.\n\nLicencia: GNU AGPL-3.0, como Fauxx. Proyecto Fauxx: github.com/digital-grease/fauxx. Este port: github.com/pereradrian/fauxx-py.",
+faq_list:[["¿Por qué no aparece en mi cuenta de Google ni en Mi Centro de Anuncios?","Porque nunca inicia sesión en tus cuentas, a propósito: las condiciones de Google restringen el uso automatizado y los señuelos desde tu cuenta real podrían marcarla. Apunta al perfilado que no necesita sesión (redes publicitarias, corredores de datos, la vista DNS de tu operador). La importación de la Capa 2 funciona al revés: le dice a fauxx-py lo que ya creen las plataformas, para alejar los señuelos."],
+["¿Qué significan las comprobaciones anti-bot y la lista de \"en pausa\"?","Los buscadores y algunos sitios muestran un captcha o rechazan las visitas automáticas. fauxx-py se detiene, aparta ese buscador o sitio (un buscador: 1 h, luego 6 h, 1 día, 3 días) y nunca intenta resolverlo ni saltárselo. Un captcha de Google afecta a toda la dirección de tu red, así que tus búsquedas ahí también pueden toparse con él: desmarca Google en Módulos si te molesta."],
+["Uso un bloqueador DNS (Pi-hole, NextDNS...). ¿Importa?","Sí. La señal señuelo viaja en las peticiones que una página hace a redes publicitarias y de analítica, que un bloqueador detiene, así que se pierde casi todo el efecto. El panel avisa cuando lo detecta. Excluye este equipo, o dirige el navegador señuelo a otro servidor DNS en Ajustes."],
+["¿El DNS propio cubre todas las consultas?","Todo lo que carga el navegador señuelo pasa por un proxy local que pregunta a tu servidor y rechaza destinos que resuelven a direcciones privadas. El ruido DNS lo usa solo si marcas la opción. Salvo que \"no recurrir nunca\" esté activo, un servidor que deja de responder pasa las consultas al DNS de este equipo durante un minuto cada vez."],
+["¿Cómo funciona la Capa 2 y de dónde saco el archivo?","Exporta tus datos (Google Takeout con Mi Centro de Anuncios, o Descargar tu información de Facebook, en JSON) o pega las categorías de Mi Centro de Anuncios. Las categorías que te asignaron las plataformas se atenúan (más si no se movieron entre dos importaciones) y el resto se potencia. Reimporta de vez en cuando: pasados 90 días dejan de contar."],
+["¿Qué hace la asignación adversarial?","Un modelo diseñado de lo que un corredor inferiría de la mezcla de temas: ajusta los pesos para reducir esa inferencia sobre los intereses que ocultas, también a través de temas relacionados, sin alejarse mucho de la mezcla original y sin tocar atributos sensibles. Es una ayuda de investigación, no un modelo medido de corredor."]]},
+fr:{tagline:"Empoisonnement de données pour votre pistage quotidien (portage Python de Fauxx)",pause:"Pause",resume:"Reprendre",save:"Enregistrer",saved:"Enregistré.",clear:"Effacer",add:"Ajouter",cancel:"Annuler",
+nav_dashboard:"Tableau de bord",nav_targeting:"Ciblage",nav_modules:"Modules",nav_log:"Journal",nav_settings:"Réglages",nav_about:"À propos et FAQ",
+k_hour:"actions sur la dernière heure",k_today:"actions aujourd'hui",k_week:"7 derniers jours",k_rate:"objectif par heure (moyenne hebdo)",k_budget:"budget économisé",k_next:"prochaine action",
+persona:"Persona active",rotate:"Changer de persona maintenant",holds:"Mis en retrait après contrôles anti-bot / échecs",none:"aucun",
+drift:"Dérive du profil",control:"Empoisonné vs témoin",drift_note:"La dérive peut refléter le réentraînement du modèle de la plateforme, pas seulement ces leurres : un indice de mouvement, pas une preuve.",
+d_NOT_IMPORTED:"Importez votre profil publicitaire (Ciblage) pour suivre la dérive.",d_COLLECTING:"Collecte : il faut une seconde importation de la même plateforme.",d_NO_PROFILE:"Votre profil importé est vide (annonces personnalisées désactivées ?).",d_AVAILABLE:"Divergence KL par rapport à votre première importation :",
+c_COLLECTING:"Il faut importer un compte empoisonné et un compte témoin.",c_AVAILABLE:"Divergence KL, empoisonné vs témoin :",
+weights:"Sujets des leurres",weights_note:"La barre est la part de chaque catégorie ; le trait, celle qu'elle aurait par la seule popularité.",today_types:"Aujourd'hui par type",recent:"Activité récente",
+failed:"échecs",no_activity:"rien pour l'instant aujourd'hui",layers:"Couches de ciblage",self_report:"Couche 1 : à propos de vous",ad_import:"Couche 2 : import du profil publicitaire",personas:"Couche 3 : persona synthétique",
+adversarial:"Allocation adversariale (facultatif)",adversarial_note:"Place le bruit là où il change le plus ce qu'un courtier déduirait des centres d'intérêt que vous cachez, dans un budget de réalisme. Un modèle conçu, pas des données mesurées. Nécessite la couche 1 ou 2.",
+l1_title:"Couche 1 : à propos de vous (facultatif)",l1_note:"Les leurres s'en ÉLOIGNENT. Stocké uniquement sur cette machine.",age:"Tranche d'âge",profession:"Profession",region:"Région",gender:"Genre",interests:"Vos vrais centres d'intérêt",
+custom_interests:"Centres d'intérêt perso",int_map_to:"correspond à",int_none:"aucune catégorie : toutes sont légèrement atténuées",
+l2_title:"Couche 2 : ce que pensent les plateformes publicitaires (facultatif)",l2_note:"Collez les catégories de Mon Centre d'annonces Google, ou importez un export Google Takeout / « Télécharger vos informations » Facebook. Rien n'est envoyé. Les imports de plus de 90 jours ne comptent plus.",
+paste_ph:"Une catégorie par ligne",as_control:"Importer comme profil témoin (A/B)",as_control_note:"Enregistre le prochain import comme un compte propre que vous n'empoisonnez jamais, pour voir de combien les leurres ont déplacé le vrai.",
+import_text:"Importer le texte collé",clear_imports:"Effacer les imports",no_import:"Aucun import.",
+pool_title:"Vos recherches et sites",pool_note:"Ajoutez vos propres recherches et sites web (presse locale, recherches dans votre langue). Ils sont mélangés (5 % par entrée, 30 % au plus) et passent les mêmes contrôles de sécurité.",
+pool_searches:"Recherches",pool_sites:"Sites",pool_ph_s:"Une recherche par ligne",pool_ph_u:"Un site par ligne, p. ex. example.com",
+r_blank:"vide",r_control:"contient des caractères de contrôle ou des espaces",r_too_long:"trop long",r_blocked:"sur la liste de blocage de sécurité",r_not_a_url:"pas une adresse web",r_credentials:"contient un identifiant ou un mot de passe",r_local_host:"adresse locale ou privée interdite",r_duplicate:"déjà dans la liste",r_full:"la liste est pleine",
+modules:"Modules",m_search:"Sessions de recherche",m_ad_pollution:"Pollution publicitaire",m_cookie_saturation:"Saturation de cookies",m_dns_noise:"Bruit DNS",
+m_search_d:"Recherches leurres sur les moteurs ci-dessous, avec affinements et clics sur les résultats",m_ad_pollution_d:"Pages avec publicités et pages d'atterrissage d'annonceurs ; ne clique jamais sur une pub",m_cookie_saturation_d:"Visite des pages de nombreuses catégories pour que les traqueurs posent des cookies",m_dns_noise_d:"Requêtes DNS de sites leurres et des hôtes que leurs pages chargent",
+engines:"Moteurs de recherche",engines_note:"Choisissez quels moteurs reçoivent des requêtes leurres. Au moins 2 restent actifs : chaque persona a un moteur habituel mais cherche parfois ailleurs.",
+not_ported:"Absent de ce portage",not_ported_note:"Fausse position GPS et signaux d'applis Play (Android seulement) ; fausse identité d'appareil et dessin hors écran (ils servent à tromper la détection de bots, ce que ce projet ne fait pas).",
+log:"Journal des actions",time:"Heure",type:"Type",category:"Catégorie",detail:"Détail",all:"tout",ok_only:"réussies",fail_only:"échouées",scrub:"Épurer (masque requêtes et données personnelles)",ex_save:"Enregistrer en fichier",ex_copy:"Copier",ex_gh:"Ouvrir un ticket GitHub",copied:"Copié.",gh_copied:"Journal trop long à intégrer : copié dans le presse-papiers, collez-le dans le ticket.",
+t_SEARCH_QUERY:"recherche",t_PAGE_VISIT:"visite",t_COOKIE_HARVEST:"visite cookies",t_DNS_LOOKUP:"requête DNS",t_PERSONA_ROTATE:"persona",
+settings:"Réglages",intensity:"Intensité",intensity_note:"Actions par heure en moyenne : Faible 12, Moyenne 60, Élevée 200, Max 500. Plus de volume raccourcit la pause entre sujets sans rapport, ce qui rend l'activité plus repérable.",hours:"Heures actives",
+narrow:"Une plage d'activité étroite peut elle-même être un signal traçable. Les plages larges (12 h ou plus) se distinguent moins d'un usage réel.",noise_lang:"Langue du bruit (requêtes et sites)",ui_lang:"Langue du tableau de bord",theme:"Thème",
+th_system:"Système",th_light:"Clair",th_dark:"Sombre",ui_system:"Par défaut du système",retention:"Conserver le journal",days:"jours",images:"Charger les images sur les pages leurres",images_note:"Oui : les pages se chargent comme dans un vrai navigateur et les pixels espions enregistrent la visite. Non : économise des données, mais ces traqueurs ne la voient pas. (Fauxx sur téléphone : non par défaut ; ici : oui.)",
+dns_title:"DNS personnalisé pour le navigateur leurre",dns_note:"Résout les sites visités par le navigateur leurre avec le résolveur de votre choix. Désactivé par défaut (DNS de cette machine).",dns_mode:"Résolveur",dns_system:"DNS de cette machine",dns_doh:"Chiffré (DNS sur HTTPS)",dns_plain:"Serveur DNS non chiffré (adresse IP, :port facultatif)",dns_provider:"Fournisseur",dns_custom:"URL perso",dns_url:"URL DNS sur HTTPS",dns_ip:"IP du serveur pour votre URL (facultatif)",dns_skip:"Ignorer la vérification du certificat (résolveur auto-hébergé, certificat auto-signé)",
+dns_plain_warn:"Le DNS non chiffré n'est pas protégé : votre réseau et votre FAI voient les noms demandés.",dns_noise:"L'utiliser aussi pour le bruit DNS",dns_strict:"Ne jamais se rabattre sur le DNS de cette machine",
+data:"Vos données",clear_note:"Supprime le journal, votre profil, les profils importés, les personas, les mises en retrait et vos recherches et sites. Les réglages restent.",clear_all:"Effacer toutes les données",clear_confirm:"Supprimer tout cela définitivement ?",cleared:"Effacé.",
+about:"À propos et confidentialité",faq:"FAQ",
+w_trackers:"Les traqueurs semblent bloqués au niveau DNS (Pi-hole, NextDNS, AdGuard ou routeur filtrant ?). Les pages se chargent mais le signal leurre n'atteint pas les régies. Excluez cette machine du filtrage DNS.",
+w_dns_incomplete:"DNS personnalisé choisi mais réglages incomplets : le DNS du système est utilisé.",w_dns_fallback:"Votre résolveur ne répond pas : le DNS du système est utilisé une minute à la fois.",
+w_nosafety:"La liste de blocage de sécurité de cette langue n'a pas chargé : toute recherche est bloquée.",w_reimport:"Votre import du profil publicitaire date de plus de 90 jours et ne compte plus. Réimportez.",
+paused:"en pause",waiting:"en attente",acting:"en action",
+ob_title:"Avant de commencer",ob_intro:"fauxx-py va, en arrière-plan :",ob_b1:"Rechercher des sujets variés sur Google, Bing, DuckDuckGo, Yahoo et Yandex",ob_b2:"Visiter des sites variés pour élargir votre profil de navigation",ob_b3:"Générer des requêtes DNS sur des domaines variés",ob_b4:"Utiliser de la bande passante et du CPU sur cette machine",
+ob_foot:"Tout reste sur cette machine ; rien n'est envoyé. L'activité part de votre réseau et de votre IP, pas de vos comptes. Les recherches et visites automatiques peuvent contrevenir aux conditions de certains sites, et un moteur peut afficher des captchas à votre réseau : fauxx-py se retire et ne tente jamais de les contourner.",
+ob_accept:"Je comprends, démarrer",ob_profile:"Si vous voulez, parlez-nous de vous (page Ciblage) pour que les leurres s'éloignent de vous. Vous pouvez passer.",ob_done:"C'est prêt !",ob_go:"Ouvrir le tableau de bord",
+about_body:"fauxx-py est un portage Python de Fauxx, l'appli Android libre de digital-grease. Il noie votre vrai signal comportemental sous une activité leurre plausible (recherches, visites et requêtes DNS) sur des sujets qui ne vous intéressent pas, pour que régies et courtiers de données distinguent mal le vrai vous des faux.\n\nTout (profil, imports, journal) reste sur cette machine dans une seule base ; rien n'est envoyé. Les leurres partent de l'adresse de votre réseau, pas de vos comptes connectés. La couche 2 lit uniquement le fichier ou texte fourni et ne se connecte jamais à une plateforme.\n\nLicence : GNU AGPL-3.0, comme Fauxx. Projet Fauxx : github.com/digital-grease/fauxx. Ce portage : github.com/pereradrian/fauxx-py.",
+faq_list:[["Pourquoi cela n'apparaît-il pas dans mon compte Google ni dans Mon Centre d'annonces ?","Parce qu'il n'est jamais connecté à vos comptes, exprès : les conditions de Google restreignent l'usage automatisé et des leurres via votre vrai compte pourraient le faire signaler. Il vise le profilage sans connexion (régies, courtiers, vue DNS de votre FAI). L'import de la couche 2 fonctionne à l'inverse : il dit à fauxx-py ce que les plateformes pensent déjà, pour s'en éloigner."],
+["Que signifient les contrôles anti-bot et la liste « mis en retrait » ?","Moteurs et certains sites affichent un captcha ou refusent les visites automatiques. fauxx-py s'arrête, met ce moteur ou site de côté (un moteur : 1 h, puis 6 h, 1 jour, 3 jours) et ne tente jamais de le résoudre ou contourner. Un captcha Google couvre toute l'adresse de votre réseau : vos propres recherches peuvent le rencontrer aussi ; décochez Google dans Modules si cela gêne."],
+["J'utilise un bloqueur DNS (Pi-hole, NextDNS...). Est-ce important ?","Oui. Le signal leurre voyage dans les requêtes qu'une page envoie aux régies et à l'analytique, que le bloqueur arrête : l'essentiel de l'effet se perd. Le tableau de bord avertit s'il le détecte. Excluez cette machine ou pointez le navigateur leurre vers un autre résolveur dans Réglages."],
+["Le DNS personnalisé couvre-t-il toutes les requêtes ?","Tout ce que charge le navigateur leurre passe par un proxy local qui interroge votre résolveur et refuse les destinations résolues vers des adresses privées. Le bruit DNS ne l'utilise que si vous cochez l'option. Sauf si « ne jamais se rabattre » est actif, un résolveur muet renvoie les requêtes vers le DNS de cette machine une minute à la fois."],
+["Comment fonctionne la couche 2, et où trouver le fichier ?","Exportez vos données (Google Takeout avec Mon Centre d'annonces, ou « Télécharger vos informations » de Facebook, en JSON) ou collez les catégories de Mon Centre d'annonces. Les catégories attribuées par les plateformes sont atténuées (davantage si elles n'ont pas bougé entre deux imports), les autres amplifiées. Réimportez de temps en temps : après 90 jours, un import ne compte plus."],
+["Que fait l'allocation adversariale ?","Un modèle conçu de ce qu'un courtier déduirait du mélange de sujets : il ajuste les poids pour réduire cette déduction sur les intérêts que vous cachez, y compris via des sujets voisins, en restant proche du mélange d'origine et sans toucher aux attributs sensibles. C'est un outil de recherche, pas un modèle mesuré de courtier."]]},
+ru:{tagline:"Отравление данных для вашей повседневной слежки (порт Fauxx на Python)",pause:"Пауза",resume:"Продолжить",save:"Сохранить",saved:"Сохранено.",clear:"Очистить",add:"Добавить",cancel:"Отмена",
+nav_dashboard:"Панель",nav_targeting:"Таргетинг",nav_modules:"Модули",nav_log:"Журнал",nav_settings:"Настройки",nav_about:"О программе и FAQ",
+k_hour:"действий за последний час",k_today:"действий сегодня",k_week:"за 7 дней",k_rate:"цель в час (среднее за неделю)",k_budget:"накоплено действий",k_next:"следующее действие",
+persona:"Активная персона",rotate:"Сменить персону сейчас",holds:"Отложено после проверок на ботов / сбоев",none:"нет",
+drift:"Дрейф профиля",control:"Отравленный и контрольный",drift_note:"Дрейф может отражать переобучение модели платформы, а не только эти приманки: признак движения, а не доказательство.",
+d_NOT_IMPORTED:"Импортируйте рекламный профиль (Таргетинг), чтобы отслеживать дрейф.",d_COLLECTING:"Сбор: нужен второй импорт той же платформы.",d_NO_PROFILE:"Импортированный профиль пуст (персонализированная реклама отключена?).",d_AVAILABLE:"KL-расхождение с первым импортом:",
+c_COLLECTING:"Нужен импорт отравляемого и контрольного аккаунтов.",c_AVAILABLE:"KL-расхождение, отравленный и контрольный:",
+weights:"О чём приманки",weights_note:"Полоса — доля категории; метка — доля только по популярности.",today_types:"Сегодня по типам",recent:"Недавняя активность",
+failed:"неудачных",no_activity:"сегодня пока ничего",layers:"Слои таргетинга",self_report:"Слой 1: о вас",ad_import:"Слой 2: импорт рекламного профиля",personas:"Слой 3: синтетическая персона",
+adversarial:"Состязательное распределение (необязательно)",adversarial_note:"Размещает шум там, где он сильнее всего меняет вывод брокера об интересах, которые вы скрываете, в рамках бюджета правдоподобия. Это расчётная модель, а не измеренные данные. Нужен слой 1 или 2.",
+l1_title:"Слой 1: о вас (необязательно)",l1_note:"Приманки уходят ОТ этого. Хранится только на этом компьютере.",age:"Возраст",profession:"Профессия",region:"Регион",gender:"Пол",interests:"Ваши настоящие интересы",
+custom_interests:"Свои интересы",int_map_to:"относится к",int_none:"нет категории: все слегка приглушаются",
+l2_title:"Слой 2: что думают рекламные платформы (необязательно)",l2_note:"Вставьте категории из «Центра рекламы» Google или загрузите экспорт Google Takeout / «Скачать вашу информацию» Facebook. Ничего не отправляется. Импорт старше 90 дней не учитывается.",
+paste_ph:"Одна категория на строку",as_control:"Импорт как контрольный профиль (A/B)",as_control_note:"Сохраняет следующий импорт как чистый аккаунт, который вы не отравляете, чтобы видеть, насколько приманки сдвинули настоящий.",
+import_text:"Импортировать вставленный текст",clear_imports:"Очистить импорт",no_import:"Нет импорта.",
+pool_title:"Ваши запросы и сайты",pool_note:"Добавьте свои запросы и сайты (местные новости, запросы на вашем языке). Они подмешиваются (5 % за запись, не более 30 %) и проходят те же проверки безопасности.",
+pool_searches:"Запросы",pool_sites:"Сайты",pool_ph_s:"Один запрос на строку",pool_ph_u:"Один сайт на строку, например example.com",
+r_blank:"пусто",r_control:"содержит управляющие символы или пробелы",r_too_long:"слишком длинно",r_blocked:"в списке блокировки безопасности",r_not_a_url:"не веб-адрес",r_credentials:"содержит логин или пароль",r_local_host:"локальные и частные адреса запрещены",r_duplicate:"уже в списке",r_full:"список заполнен",
+modules:"Модули",m_search:"Поисковые сессии",m_ad_pollution:"Рекламный шум",m_cookie_saturation:"Насыщение cookie",m_dns_noise:"DNS-шум",
+m_search_d:"Ложные запросы в поисковики ниже, с уточнениями и переходами по результатам",m_ad_pollution_d:"Страницы с рекламой и посадочные страницы рекламодателей; рекламу не нажимает",m_cookie_saturation_d:"Заходит на страницы многих категорий, чтобы трекеры ставили cookie",m_dns_noise_d:"DNS-запросы к сайтам-приманкам и хостам, которые грузят их страницы",
+engines:"Поисковики",engines_note:"Выберите, какие поисковики получают ложные запросы. Минимум 2 остаются активными: у каждой персоны есть привычный поисковик, но иногда она ищет в другом.",
+not_ported:"Нет в этом порте",not_ported_note:"Подмена GPS и сигналы приложений Play (только Android); поддельная идентичность устройства и отрисовка вне экрана (они нужны для обхода защиты от ботов, чего этот проект не делает).",
+log:"Журнал действий",time:"Время",type:"Тип",category:"Категория",detail:"Подробности",all:"все",ok_only:"успешные",fail_only:"неудачные",scrub:"Очистить (скрыть запросы и личные данные)",ex_save:"Сохранить в файл",ex_copy:"Копировать",ex_gh:"Создать issue на GitHub",copied:"Скопировано.",gh_copied:"Журнал слишком длинный для вставки: скопирован в буфер, вставьте его в issue.",
+t_SEARCH_QUERY:"поиск",t_PAGE_VISIT:"визит",t_COOKIE_HARVEST:"визит за cookie",t_DNS_LOOKUP:"DNS-запрос",t_PERSONA_ROTATE:"персона",
+settings:"Настройки",intensity:"Интенсивность",intensity_note:"Среднее число действий в час: Низкая 12, Средняя 60, Высокая 200, Макс 500. Больше объём — короче пауза между разными темами, и активность легче заметить.",hours:"Активные часы",
+narrow:"Узкое окно активности само может стать заметным признаком. Широкие окна (12 ч и больше) труднее отличить от реального использования.",noise_lang:"Язык шума (запросы и сайты)",ui_lang:"Язык панели",theme:"Тема",
+th_system:"Системная",th_light:"Светлая",th_dark:"Тёмная",ui_system:"Как в системе",retention:"Хранить журнал",days:"дн.",images:"Загружать изображения на страницах-приманках",images_note:"Да: страницы грузятся как в настоящем браузере, пиксельные трекеры фиксируют визит. Нет: экономит трафик, но пиксельные трекеры его не видят. (Fauxx на телефоне по умолчанию «нет»; здесь «да».)",
+dns_title:"Свой DNS для браузера-приманки",dns_note:"Определяет адреса сайтов, которые посещает браузер-приманка, через выбранный вами резолвер. По умолчанию выключено (DNS этого компьютера).",dns_mode:"Резолвер",dns_system:"DNS этого компьютера",dns_doh:"Зашифрованный (DNS через HTTPS)",dns_plain:"Незашифрованный DNS-сервер (IP-адрес, :порт необязательно)",dns_provider:"Провайдер",dns_custom:"Свой URL",dns_url:"URL DNS через HTTPS",dns_ip:"IP сервера для вашего URL (необязательно)",dns_skip:"Не проверять сертификат (свой резолвер с самоподписанным сертификатом)",
+dns_plain_warn:"Обычный DNS не зашифрован: ваша сеть и провайдер видят запрашиваемые имена.",dns_noise:"Использовать и для DNS-шума",dns_strict:"Никогда не переключаться на DNS этого компьютера",
+data:"Ваши данные",clear_note:"Удаляет журнал, ваш профиль, импортированные профили, персоны, отложенные записи и ваши запросы и сайты. Настройки остаются.",clear_all:"Удалить все данные",clear_confirm:"Удалить всё это безвозвратно?",cleared:"Удалено.",
+about:"О программе и конфиденциальность",faq:"FAQ",
+w_trackers:"Трекеры, похоже, заблокированы на уровне DNS (Pi-hole, NextDNS, AdGuard или фильтрующий роутер?). Страницы грузятся, но сигнал приманки не доходит до рекламных сетей. Исключите этот компьютер из DNS-фильтрации.",
+w_dns_incomplete:"Выбран свой DNS, но настройки неполные: используется DNS системы.",w_dns_fallback:"Ваш резолвер не отвечает: DNS системы используется по минуте.",
+w_nosafety:"Список блокировки безопасности для этого языка не загрузился: все запросы блокируются.",w_reimport:"Ваш импорт рекламного профиля старше 90 дней и не учитывается. Импортируйте снова.",
+paused:"пауза",waiting:"ожидание",acting:"работает",
+ob_title:"Перед началом",ob_intro:"fauxx-py будет в фоне:",ob_b1:"Искать разные темы в Google, Bing, DuckDuckGo, Yahoo и Yandex",ob_b2:"Посещать разные сайты, расширяя профиль просмотров",ob_b3:"Делать DNS-запросы к разным доменам",ob_b4:"Использовать трафик и процессор этого компьютера",
+ob_foot:"Всё остаётся на этом компьютере; ничего не отправляется. Активность идёт из вашей сети и с вашего IP, а не из ваших аккаунтов. Автоматические поиски и визиты могут нарушать условия некоторых сайтов, а поисковик может показывать вашей сети капчи: fauxx-py отступает и никогда не пытается их обойти.",
+ob_accept:"Понимаю, начать",ob_profile:"При желании расскажите о себе (страница «Таргетинг»), чтобы приманки уходили от вас. Можно пропустить.",ob_done:"Готово!",ob_go:"Открыть панель",
+about_body:"fauxx-py — порт на Python приложения Fauxx для Android с открытым кодом от digital-grease. Он прячет ваш настоящий поведенческий сигнал под правдоподобной активностью-приманкой (поиски, визиты и DNS-запросы) о том, что вам неинтересно, чтобы рекламные сети и брокеры данных не отличали настоящего вас от подделок.\n\nВсё (профиль, импорт, журнал) остаётся на этом компьютере в одной базе; ничего не отправляется. Приманки выходят с адреса вашей сети, а не из ваших аккаунтов. Слой 2 читает только данный вами файл или текст и никогда не входит ни в одну платформу.\n\nЛицензия: GNU AGPL-3.0, как у Fauxx. Проект Fauxx: github.com/digital-grease/fauxx. Этот порт: github.com/pereradrian/fauxx-py.",
+faq_list:[["Почему это не видно в моём аккаунте Google и в Центре рекламы?","Потому что он намеренно не входит в ваши аккаунты: условия Google ограничивают автоматическое использование, а приманки из вашего настоящего аккаунта могут его пометить. Цель — профилирование без входа (рекламные сети, брокеры, DNS-журнал провайдера). Импорт слоя 2 работает наоборот: он сообщает fauxx-py, что платформы уже думают, чтобы увести приманки от этого."],
+["Что значат проверки на ботов и список «отложено»?","Поисковики и некоторые сайты показывают капчу или отказывают автоматическим визитам. fauxx-py останавливается, откладывает этот поисковик или сайт (поисковик: 1 ч, затем 6 ч, 1 день, 3 дня) и никогда не пытается её решить или обойти. Капча Google действует на весь адрес вашей сети, так что ваши собственные поиски там тоже могут её встретить: снимите Google в «Модулях», если это мешает."],
+["Я использую DNS-блокировщик (Pi-hole, NextDNS...). Это важно?","Да. Сигнал приманки идёт в запросах страницы к рекламным и аналитическим сетям, которые блокировщик останавливает, и большая часть эффекта теряется. Панель предупреждает, если замечает это. Исключите этот компьютер или укажите браузеру-приманке другой резолвер в настройках."],
+["Охватывает ли свой DNS все запросы?","Всё, что грузит браузер-приманка, идёт через локальный прокси, который спрашивает ваш резолвер и отказывает в адресах, разрешающихся в частные. DNS-шум использует его, только если вы включите опцию. Если не включено «никогда не переключаться», молчащий резолвер передаёт запросы DNS этого компьютера по минуте."],
+["Как работает слой 2 и где взять файл?","Экспортируйте свои данные (Google Takeout с «Центром рекламы» или «Скачать вашу информацию» Facebook в JSON) или вставьте категории из «Центра рекламы». Категории, присвоенные платформами, приглушаются (сильнее, если между двумя импортами не сдвинулись), остальные усиливаются. Импортируйте заново время от времени: через 90 дней импорт не учитывается."],
+["Что делает состязательное распределение?","Расчётная модель того, что брокер вывел бы из набора тем: она подправляет веса, чтобы снизить этот вывод для скрываемых вами интересов, в том числе через родственные темы, оставаясь близкой к исходному набору и не трогая чувствительные признаки. Это инструмент исследования, а не измеренная модель брокера."]]}
+};
+const t=k=>(I18N[LANG]&&I18N[LANG][k])??I18N.en[k]??k;
+const lab=(prefix,v)=>{const k=prefix+'_'+String(v).toLowerCase();return (L[LANG]&&L[LANG][k])||(L.en&&L.en[k])||String(v).replaceAll('_',' ').toLowerCase()};
+const fmt=ts=>new Date(ts*1000).toLocaleString(LANG==='en'?undefined:LANG);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path,opts={}){const r=await fetch(path,opts);if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail}catch(e){}throw new Error(m)}const ct=r.headers.get('content-type')||'';return ct.includes('json')?r.json():r.text()}
 const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
-$('toggle').onclick=async()=>{await post('/api/settings',{running:!S.settings.running});refresh()};
-$('rotate').onclick=async()=>{await api('/api/persona/rotate',{method:'POST'});say('New persona.');refresh()};
-$('save').onclick=async()=>{try{await post('/api/settings',{intensity:$('intensity').value,locale:$('locale').value,active_hours:[+$('h1').value,+$('h2').value],modules:read($('modules')),engines:read($('engines')),layers:read($('layers'))});say('Settings saved.');refresh()}catch(e){say(e.message,1)}};
-$('saveprof').onclick=async()=>{try{await post('/api/profile',{age_range:$('age').value,profession:$('prof').value,region:$('region').value,gender:$('gender').value,interests:Object.entries(read($('interests'))).filter(x=>x[1]).map(x=>x[0])});say('Saved.');refresh()}catch(e){say(e.message,1)}};
-$('clearprof').onclick=async()=>{await api('/api/profile',{method:'DELETE'});await loadOptions();say('Cleared.');refresh()};
-$('importtext').onclick=async()=>{try{const r=await post('/api/import/text',{text:$('paste').value});say('Imported: '+r.categories.join(', '));refresh()}catch(e){say(e.message,1)}};
-$('file').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{const r=await api('/api/import/file?name='+encodeURIComponent(f.name),{method:'POST',body:f});say(`Imported from ${r.platform}: ${r.categories.join(', ')}`);refresh()}catch(e){say(e.message,1)}ev.target.value=''};
-$('clearimp').onclick=async()=>{await api('/api/import',{method:'DELETE'});say('Imports cleared.');refresh()};
-loadOptions().then(refresh);setInterval(refresh,5000);
+function say(m,bad){$('msg').textContent=m;$('msg').className=bad?'bad':'ok'}
+function opt(sel,items,val,labeler){sel.innerHTML='';items.forEach(i=>{const o=document.createElement('option');o.value=i;o.textContent=labeler?labeler(i):(i||'—');sel.appendChild(o)});sel.value=val??''}
+function checks(box,names,state,labeler){box.innerHTML='';names.forEach(n=>{const l=document.createElement('label');l.innerHTML=`<input type="checkbox" data-k="${n}" ${state[n]?'checked':''}> ${esc(labeler?labeler(n):n)}`;box.appendChild(l)})}
+function read(box){const o={};box.querySelectorAll('input').forEach(i=>o[i.dataset.k]=i.checked);return o}
+function detectLang(){const ui=S?.settings?.ui_language;if(ui&&ui!=='system')return ui;const n=(navigator.language||'en').slice(0,2);return I18N[n]?n:'en'}
+function applyStatic(){document.documentElement.lang=LANG;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));document.querySelectorAll('[data-ph]').forEach(e=>e.placeholder=t(e.dataset.ph));
+  const th=S?.settings?.theme;if(th&&th!=='system')document.documentElement.dataset.theme=th;else delete document.documentElement.dataset.theme}
+const PAGES=['dashboard','targeting','modules','log','settings','about'];let PAGE=(location.hash||'#dashboard').slice(1);if(!PAGES.includes(PAGE))PAGE='dashboard';
+function renderNav(){$('nav').innerHTML=PAGES.map(p=>`<a data-p="${p}" class="${p===PAGE?'on':''}">${esc(t('nav_'+p))}</a>`).join('');$('nav').querySelectorAll('a').forEach(a=>a.onclick=()=>{PAGE=a.dataset.p;location.hash=PAGE;showPage();if(PAGE==='log')loadLog()});showPage()}
+function showPage(){PAGES.forEach(p=>$('p-'+p).classList.toggle('on',p===PAGE));$('nav').querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.dataset.p===PAGE))}
+async function buildForms(){const st=S.settings,p=st.profile||{};
+  opt($('intensity'),Object.keys(O.intensities),st.intensity,k=>`${({low:{en:'Low',es:'Baja',fr:'Faible',ru:'Низкая'},medium:{en:'Medium',es:'Media',fr:'Moyenne',ru:'Средняя'},high:{en:'High',es:'Alta',fr:'Élevée',ru:'Высокая'},max:{en:'Max',es:'Máx',fr:'Max',ru:'Макс'}})[k][LANG]} (${O.intensities[k]}/h)`);
+  opt($('locale'),O.locales,st.locale,l=>({en:'English',es:'Español',fr:'Français',ru:'Русский'})[l]);opt($('uilang'),O.ui_languages,st.ui_language,l=>l==='system'?t('ui_system'):({en:'English',es:'Español',fr:'Français',ru:'Русский'})[l]);
+  opt($('theme'),O.themes,st.theme,x=>t('th_'+x));opt($('retention'),O.retention.map(String),String(st.log_retention_days),d=>`${d} ${t('days')}`);
+  $('h1').value=st.active_hours[0];$('h2').value=st.active_hours[1];$('images').checked=st.load_images;
+  checks($('layers'),['self_report','ad_import','personas'],st.layers,n=>t(n));$('adversarial').checked=st.adversarial;
+  checks($('engines'),O.engines,st.engines,e=>({google:'Google',bing:'Bing',duckduckgo:'DuckDuckGo',yahoo:'Yahoo',yandex:'Yandex'})[e]);
+  $('modlist').innerHTML=O.modules.map(m=>`<label><input type="checkbox" data-k="${m}" ${st.modules[m]?'checked':''}> <b>${esc(t('m_'+m))}</b><br><span class="muted">${esc(t('m_'+m+'_d'))}</span></label>`).join('');
+  opt($('age'),['',...O.ages],p.age_range,v=>v?lab('age',v):'—');opt($('prof'),['',...O.professions],p.profession,v=>v?lab('profession',v):'—');
+  opt($('region'),['',...O.regions],p.region,v=>v?lab('region',v):'—');opt($('gender'),O.genders,p.gender,v=>v?lab('gender',v):'—');
+  const ints={};(p.interests||[]).forEach(c=>ints[c]=true);checks($('interests'),O.categories,ints,c=>lab('category',c));$('custom-int').value=(p.custom_interests||[]).join(', ');
+  const d=st.dns;opt($('dns-mode'),O.dns_modes,d.mode,m=>t('dns_'+m));opt($('dns-prov'),[...Object.keys(O.doh_presets),'custom'],d.doh_provider,k=>k==='custom'?t('dns_custom'):O.doh_presets[k]);
+  $('dns-url').value=d.doh_url;$('dns-ip').value=d.doh_ip;$('dns-skip').checked=d.skip_cert_check;$('dns-server').value=d.plain_server;$('dns-noise').checked=d.route_noise;$('dns-strict').checked=d.strict;dnsVis();narrowCheck();
+  opt($('f-type'),['',...O.log_types],'',v=>v?t('t_'+v):t('all'));opt($('f-cat'),['',...O.categories],'',v=>v?lab('category',v):t('all'));opt($('f-ok'),['','1','0'],'',v=>v===''?t('all'):v==='1'?t('ok_only'):t('fail_only'));
+  $('about-body').innerHTML=esc(t('about_body')).replace(/\n/g,'<br>');$('faq-body').innerHTML=t('faq_list').map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}
+function dnsVis(){const m=$('dns-mode').value;$('dns-doh').style.display=m==='doh'?'':'none';$('dns-plain').style.display=m==='plain'?'':'none';$('dns-custom').style.display=$('dns-prov').value==='custom'?'':'none'}
+function narrowCheck(){const a=+$('h1').value,b=+$('h2').value;const len=b>a?b-a:b+24-a;$('narrow').style.display=len<12?'':'none'}
+function renderPool(){const pool=S.settings.custom_pool;for(const k of ['searches','sites']){$('pool-'+k).innerHTML=pool[k].map(v=>`<span class="chip">${esc(v)} <a href="#" data-k="${k}" data-v="${esc(v)}" class="rm">×</a></span>`).join('')||`<span class="muted">${t('none')}</span>`}
+  document.querySelectorAll('.rm').forEach(a=>a.onclick=async e=>{e.preventDefault();await api(`/api/custom-pool/${a.dataset.k}?value=${encodeURIComponent(a.dataset.v)}`,{method:'DELETE'});await refresh()})}
+function renderOnboarding(){const st=S.settings;const show=!st.consented||!st.onboarded;$('onboard').classList.toggle('on',show);if(!show)return;
+  if(!st.consented){$('onboard-card').innerHTML=`<h2>${esc(t('ob_title'))}</h2><p>${esc(t('ob_intro'))}</p><ul><li>${esc(t('ob_b1'))}</li><li>${esc(t('ob_b2'))}</li><li>${esc(t('ob_b3'))}</li><li>${esc(t('ob_b4'))}</li></ul><p class="muted">${esc(t('ob_foot'))}</p><div class="row"><button id="ob-ok">${esc(t('ob_accept'))}</button></div>`;$('ob-ok').onclick=async()=>{await post('/api/settings',{consented:true});await refresh()}}
+  else{$('onboard-card').innerHTML=`<h2>${esc(t('ob_done'))}</h2><p>${esc(t('ob_profile'))}</p><div class="row"><button id="ob-go">${esc(t('ob_go'))}</button></div>`;$('ob-go').onclick=async()=>{await post('/api/settings',{onboarded:true});await refresh()}}}
+function bars(entries,baseline){const max=Math.max(...entries.map(e=>e[1]),1e-9);return entries.map(([c,v])=>{const b=baseline?baseline[c]:null;return `<div class="bar"><span>${esc(lab('category',c))}</span><div class="track"><i style="width:${(v/max*100).toFixed(1)}%"></i>${b!=null?`<span class="base" style="left:${Math.min(100,b/max*100).toFixed(1)}%"></span>`:''}</div><span>${(v*100).toFixed(1)}%</span></div>`}).join('')}
+async function refresh(){try{S=await api('/api/status');const e=S.engine;LANG=detectLang();applyStatic();renderNav();
+  if(!O){O=await api('/api/options');L=await api('/api/labels')}if(!$('intensity').dataset.built||$('intensity').dataset.lang!==LANG){await buildForms();$('intensity').dataset.built=1;$('intensity').dataset.lang=LANG}
+  $('ver').textContent='v'+S.version;$('state').textContent=t({paused:'paused',waiting:'waiting',acting:'acting'}[e.state]||'waiting')+(e.current?': '+t('m_'+e.current):'');$('toggle').textContent=S.settings.running?t('pause'):t('resume');
+  const sum=o=>Object.values(o.by_type).reduce((a,b)=>a+b,0);$('k-hour').textContent=sum(S.hour);$('k-today').textContent=sum(S.today);$('k-week').textContent=S.week;
+  $('k-rate').textContent=e.rate;$('k-budget').textContent=e.budget==null?'–':`${e.budget} / ${e.capacity}`;$('k-next').textContent=e.next_at?Math.max(0,Math.round(e.next_at-Date.now()/1000))+' s':(e.state==='acting'?'…':'–');
+  const al=[];if(e.trackers&&e.trackers.state==='BLOCKED')al.push(t('w_trackers'));if(e.dns.incomplete)al.push(t('w_dns_incomplete'));else if(e.dns.fallback)al.push(t('w_dns_fallback'));if(e.blocklist_failed)al.push(t('w_nosafety'));
+  if(e.last_import_at&&Date.now()/1000-e.last_import_at>90*86400)al.push(t('w_reimport'));$('alerts').innerHTML=al.map(a=>`<div class="alert">${esc(a)}</div>`).join('');
+  $('topic').textContent=e.topic?lab('category',e.topic):'';
+  const p=e.persona;$('persona').innerHTML=p?`<b>${esc(p.archetype)}</b>: ${esc(lab('age',p.age_range))}, ${esc(lab('profession',p.profession))}, ${esc(lab('region',p.region))}<br>${p.interests.map(c=>esc(lab('category',c))).join(', ')}<br><span class="muted">→ ${fmt(p.expires_at)}</span>`:'–';
+  const holds=Object.entries(e.holds);$('holds').innerHTML=holds.length?holds.map(([k,u])=>`${esc(k.replace(/^[sdu]:/,''))} → ${fmt(u)}`).join('<br>'):t('none');
+  $('drift').textContent=e.drift.state==='AVAILABLE'?`${t('d_AVAILABLE')} ${e.drift.kl.toFixed(3)}`:t('d_'+e.drift.state);$('control').textContent=e.control.state==='AVAILABLE'?`${t('c_AVAILABLE')} ${e.control.kl.toFixed(3)}`:t('c_COLLECTING');
+  $('weights').innerHTML=bars(Object.entries(S.weights).slice(0,16),S.baseline);
+  const ty=Object.entries(S.today.by_type);const tm=Math.max(1,...ty.map(x=>x[1]));$('types').innerHTML=ty.length?ty.map(([k,v])=>`<div class="bar"><span>${esc(t('t_'+k))}</span><div class="track"><i style="width:${v/tm*100}%"></i></div><span>${v}</span></div>`).join('')+`<p class="muted">${S.today.failed} ${t('failed')}</p>`:`<span class="muted">${t('no_activity')}</span>`;
+  const imp=S.imported||{};$('imported').textContent=Object.keys(imp).length?Object.entries(imp).map(([k,v])=>`${k}: ${v.map(c=>lab('category',c)).join(', ')}`).join(' · '):t('no_import');
+  renderPool();renderOnboarding();
+  const rows=await api('/api/actions?limit=10');$('recent').innerHTML=rows.map(r=>rowHtml(r)).join('');fillDetails($('recent'),rows);if(PAGE==='log')await loadLog(true)
+}catch(err){$('state').textContent='offline: '+err.message}}
+const rowHtml=r=>`<tr><td>${new Date(r.at*1000).toLocaleTimeString()}</td><td>${esc(t('t_'+r.type))}</td><td>${esc(r.category?lab('category',r.category):'')}</td><td class="d"></td><td class="${r.success?'ok':'bad'}">${r.success?'ok':'×'}</td></tr>`;
+function fillDetails(tbody,rows){[...tbody.querySelectorAll('td.d')].forEach((td,i)=>{const r=rows[i];const m=Object.entries(r.meta||{}).filter(([k])=>k!=='module').map(([k,v])=>k+'='+v).join(' ');td.textContent=r.detail+(m?'  '+m:'')})}
+async function loadLog(){const q=new URLSearchParams({limit:300,type:$('f-type').value,category:$('f-cat').value,ok:$('f-ok').value});const rows=await api('/api/actions?'+q);$('logrows').innerHTML=rows.map(rowHtml).join('');fillDetails($('logrows'),rows)}
+const act=fn=>async()=>{try{await fn()}catch(e){say(e.message,1)}};
+$('toggle').onclick=act(async()=>{await post('/api/settings',{running:!S.settings.running});refresh()});
+$('rotate').onclick=act(async()=>{await api('/api/persona/rotate',{method:'POST'});say(t('saved'));refresh()});
+$('save').onclick=act(async()=>{await post('/api/settings',{intensity:$('intensity').value,locale:$('locale').value,ui_language:$('uilang').value,theme:$('theme').value,log_retention_days:+$('retention').value,active_hours:[+$('h1').value,+$('h2').value],load_images:$('images').checked});say(t('saved'));$('intensity').dataset.built='';refresh()});
+['h1','h2'].forEach(i=>$(i).oninput=narrowCheck);['dns-mode','dns-prov'].forEach(i=>$(i).onchange=dnsVis);
+$('savelayers').onclick=act(async()=>{await post('/api/settings',{layers:read($('layers')),adversarial:$('adversarial').checked});say(t('saved'));refresh()});
+$('savemods').onclick=act(async()=>{await post('/api/settings',{modules:read($('modlist'))});say(t('saved'));refresh()});
+$('saveengines').onclick=act(async()=>{await post('/api/settings',{engines:read($('engines'))});say(t('saved'));refresh()});
+$('savedns').onclick=act(async()=>{await post('/api/settings',{dns:{mode:$('dns-mode').value,doh_provider:$('dns-prov').value,doh_url:$('dns-url').value,doh_ip:$('dns-ip').value,skip_cert_check:$('dns-skip').checked,plain_server:$('dns-server').value,route_noise:$('dns-noise').checked,strict:$('dns-strict').checked}});say(t('saved'));refresh()});
+$('saveprof').onclick=act(async()=>{const custom=$('custom-int').value.split(/[,\n]+/).map(x=>x.trim()).filter(Boolean);
+  await post('/api/profile',{age_range:$('age').value,profession:$('prof').value,region:$('region').value,gender:$('gender').value,interests:Object.entries(read($('interests'))).filter(x=>x[1]).map(x=>x[0]),custom_interests:custom});
+  const m=custom.length?await post('/api/interests/preview',{interests:custom}):[];$('int-map').innerHTML=m.map(x=>`${esc(x.interest)}: ${x.category?esc(t('int_map_to'))+' <b>'+esc(lab('category',x.category))+'</b>':esc(t('int_none'))}`).join('<br>');say(t('saved'));refresh()});
+$('clearprof').onclick=act(async()=>{await api('/api/profile',{method:'DELETE'});$('intensity').dataset.built='';$('int-map').textContent='';say(t('cleared'));refresh()});
+$('importtext').onclick=act(async()=>{const r=await post('/api/import/text',{text:$('paste').value,control:$('ascontrol').checked});say(r.categories.map(c=>lab('category',c)).join(', '));refresh()});
+$('file').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{const r=await api(`/api/import/file?name=${encodeURIComponent(f.name)}&control=${$('ascontrol').checked}`,{method:'POST',body:f});say(`${r.platform}: ${r.categories.map(c=>lab('category',c)).join(', ')}`);refresh()}catch(e){say(e.message,1)}ev.target.value=''};
+$('clearimp').onclick=act(async()=>{await api('/api/import',{method:'DELETE'});say(t('cleared'));refresh()});
+for(const k of ['searches','sites'])$('add'+k).onclick=act(async()=>{const r=await post('/api/custom-pool/'+k,{text:$('add-'+k).value});$('add-'+k).value='';
+  $('pool-result').innerHTML=r.results.filter(x=>!x.ok).map(x=>`${esc(x.line)}: <span class="bad">${esc(t('r_'+x.reason))}</span>`).join('<br>');refresh()});
+$('cleardata').onclick=act(async()=>{if(!confirm(t('clear_confirm')))return;await api('/api/data',{method:'DELETE'});$('intensity').dataset.built='';say(t('cleared'));refresh()});
+['f-type','f-cat','f-ok'].forEach(i=>$(i).onchange=loadLog);
+const exportText=async()=>api(`/api/log/export?scrub=${$('scrub').checked}`);
+$('ex-save').onclick=act(async()=>{const txt=await exportText();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/plain'}));a.download='fauxx-log.txt';a.click()});
+$('ex-copy').onclick=act(async()=>{await navigator.clipboard.writeText(await exportText());say(t('copied'))});
+$('ex-gh').onclick=act(async()=>{const r=await api(`/api/log/export?scrub=${$('scrub').checked}&target=github`);if(!r.embedded){await navigator.clipboard.writeText(r.text);say(t('gh_copied'))}window.open(r.url,'_blank','noopener')});
+refresh();setInterval(refresh,5000);
 </script>
 </body>
 </html>

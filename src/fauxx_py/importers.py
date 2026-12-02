@@ -11,8 +11,7 @@ import json
 import re
 import zipfile
 
-from . import assets
-from .queries import CATEGORIES
+from .mapper import map_category
 
 SEPARATORS = re.compile(r"[\n\r\t,;•·]+")
 LIST_MARKER = re.compile(r"^(?:[-*–]+|\d{1,3}[.)])\s+")
@@ -21,20 +20,7 @@ MAX_LINES = 2000
 
 
 def map_topic(topic: str) -> str | None:
-    """A platform topic to a Fauxx category: the bundled map, then the category's own name, then a contained key."""
-    table = {k.lower(): v for k, v in assets.load("platform_category_map.json").items()}
-    t = topic.strip().lower()
-    if not t:
-        return None
-    if t in table:
-        return table[t]
-    name = t.upper().replace(" ", "_").replace("&", "AND")
-    if name in CATEGORIES:
-        return name
-    for key in sorted(table, key=len, reverse=True):
-        if len(key) >= 4 and re.search(rf"\b{re.escape(key)}\b", t):
-            return table[key]
-    return None
+    return map_category(topic)
 
 
 def parse_lines(text: str) -> list[str]:

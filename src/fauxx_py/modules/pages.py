@@ -81,7 +81,9 @@ class PageModule:
         if self.name == "ad_pollution" and rng.random() < 0.10:
             url = rng.choice(AD_DASHBOARDS)
         else:
-            nxt = c.crawl.next(category, rng, c.persona_key(), c.persona_interests()) or c.crawl.next(None, rng)
+            sites = c.store.get("custom_pool")["sites"]
+            nxt = (c.crawl.next(category, rng, c.persona_key("SITES"), c.persona_interests("SITES"), sites)
+                   or c.crawl.next(None, rng))
             if nxt is None:
                 return {"detail": "No eligible URL", "success": False}
             entry, wait = nxt
@@ -103,6 +105,8 @@ class PageModule:
                 c.health.failure(domain_key(entry.domain), load.failure)
             if entry.landing:
                 meta["landing"] = True
+            if entry.custom:
+                meta["custom"] = True
         if not load.ok:
             meta["failure"] = load.failure
             return {"detail": url, "success": False, "meta": meta}
@@ -126,7 +130,8 @@ async def browse_on(ctx, page, rng: random.Random, deadline: float) -> int:
     for _ in range(count):
         if time.monotonic() > deadline:
             break
-        hrefs = [link["h"] for link in await ctx.browser.links(page)]
+        hrefs = [link["h"] for link in await ctx.browser.links(page)
+                 if not ctx.crawl.is_sensitive_shop_page(link["h"], link.get("t", ""))]
         cands = same_site_candidates(hrefs, page.url, visited, ctx.domain_blocklist.is_url_blocked,
                                      lambda t: ctx.query_blocklist.is_blocked(t, ctx.locale.tag))
         if not cands:

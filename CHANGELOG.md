@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Ported more of Fauxx: custom interests, your own searches and sites, custom DNS (DNS-over-HTTPS or plain, through a
+  local proxy that refuses private destinations), adversarial allocation, profile drift and poisoned-vs-control
+  imports, sensitive-purchase guards (four languages), persona consistency rules and staggered per-channel adoption,
+  a tracker-blocked-at-DNS warning, a minimum of two search engines, image-loading and log-retention settings.
+- Dashboard: Targeting, Modules, Log (filters and scrubbed export), Settings and About & FAQ pages, first-run
+  consent, English/Spanish/French/Russian, light/dark theme, "clear all data".
+- Search engines are now spared the same way Fauxx does: all engines switched off keeps the module running.
+
 - `AGENTS.md`, `CONTRIBUTING.md` and rules for AI-assisted contributions, after the 4D AI Fluency
   framework; `tests/test_readme_claims.py`, which checks the README's numbers against the code, and a CI
   workflow that runs the tests.

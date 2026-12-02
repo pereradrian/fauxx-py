@@ -23,14 +23,43 @@ checkout, sharing or file links).
 **What the decoys are about** comes from Fauxx's four layers, multiplied and normalised:
 
 0. Real-web popularity of each of 32 categories (always on).
-1. Optional self-report (age range, profession, region, interests): the decoys steer *away* from you.
+1. Optional self-report (age range, profession, region, interests, plus free-text custom interests such as
+   "woodworking" that are mapped to the nearest category): the decoys steer *away* from you.
 2. Optional ad-profile import: paste Google My Ad Center categories or upload a Google Takeout / Facebook
-   "Download Your Information" export; the categories the platforms already gave you are suppressed.
-3. A synthetic persona (fake age, profession, region and three interests) that rotates every 30-90 days.
+   "Download Your Information" export; the categories the platforms already gave you are suppressed (more if they did
+   not move between two imports). Import a second account as a *control* (A/B) to see how far the decoys moved the
+   poisoned one. Imports older than 90 days stop counting.
+3. A synthetic persona (fake age, profession, region and three interests) that rotates every 30-90 days. Each channel
+   (topics, search habits, favourite sites, daily rhythm) adopts a new persona after its own lag, never all at once.
+
+An optional **adversarial allocation** stage nudges the mix, within a KL budget and never touching sensitive
+attributes, to lower what an ad broker's co-occurrence model would infer about the interests you hide. It is a designed
+surrogate, not measured broker data, and does little where that surrogate is already saturated.
+
+**Your own searches and sites** (local news, searches in your language) are mixed in at 5% per entry, up to 30%, after
+the same safety checks.
 
 **When** follows Fauxx's pacing: an intensity (Low 12, Medium 60, High 200, Max 500 actions per hour as a weekly
 average), active hours (07:00-23:00 by default), a persona-specific day (wake, ramp-up, plateau, wind-down, busier
 weekdays or weekends), and sessions of short bursts on one topic separated by breaks.
+
+## The dashboard
+
+Six pages in English, Spanish, French or Russian (it follows your browser, or you pick one), with a light/dark theme:
+Dashboard (live counters, persona, held-back engines, profile drift, poisoned-vs-control, category weights), Targeting
+(layers, profile, custom interests, imports, your searches and sites), Modules (modules and search engines; at least 2
+engines stay on), Log (filters; export to a file, the clipboard or a pre-filled GitHub issue, with search queries and
+personal data scrubbed), Settings (intensity, active hours, noise language, image loading, log retention, custom DNS,
+clear all data) and About & FAQ. A first-run screen asks for consent and offers the profile. The dashboard warns when
+trackers look blocked at the DNS level: a Pi-hole or a filtering router makes the decoys useless.
+
+**Custom DNS** (off by default) looks up the decoy browser's sites with your own resolver (DNS-over-HTTPS with a preset
+or your URL, or a plain DNS server), for DNS noise too if you choose, with an optional "never fall back to this
+machine's DNS". The browser then goes through a small local proxy that refuses private destinations.
+
+**Sensitive purchases:** shop pages whose address or link text names health, pharmacy, pregnancy and baby, loans and
+debt, attorneys, alcohol, tobacco, gambling, firearms, adult, dating, LGBTQ+, religion, funeral or DNA-test products
+(in all four languages) are never visited, and searches in sensitive categories never click a shop result.
 
 ## Safety limits (kept from Fauxx, and some of our own)
 
@@ -43,7 +72,11 @@ weekdays or weekends), and sessions of short bursts on one topic separated by br
 - **One honest browser identity.** fauxx-py drives Playwright's Chromium as it is. It does not port Fauxx's fake
   device identities, header randomisation or "draw pages as if on screen", and it never solves or bypasses
   captchas or other bot detection. Sites that refuse automated visitors are left alone.
-- Not ported because they are Android-only: GPS spoofing and Play Store app signals.
+- Not ported because they are Android-only: GPS spoofing and Play Store app signals, and the phone's battery and
+  mobile-data tiers. Not ported yet: encrypted LAN persona sync with the Android app.
+- Two deliberate differences from Fauxx: decoy pages load images by default (a desktop has no data cap, and pixel
+  trackers need them; Fauxx on a phone defaults to off), and an ad-profile import counts for 90 days (Fauxx's own
+  code lets a cached profile go stale after 7 days although its docs say 90).
 
 Automated searches and page visits may break some sites' terms of service. The decoys go out from your network
 and IP address, not from your logged-in accounts, so they target profiling that needs no login (ad networks, data

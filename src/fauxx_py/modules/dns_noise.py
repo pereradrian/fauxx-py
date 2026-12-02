@@ -25,15 +25,17 @@ class DnsNoiseModule:
     name = "dns_noise"
     action_type = "DNS_LOOKUP"
 
-    def __init__(self, ctx, resolver=resolve):
-        self.ctx, self.resolver = ctx, resolver
+    def __init__(self, ctx, resolver=None):
+        self.ctx = ctx
+        self.resolver = resolver or ctx.noise_resolve
 
     def held_back(self) -> bool:
         return False
 
     async def run(self, category: str, rng: random.Random) -> dict:
         c = self.ctx
-        nxt = c.crawl.next(category, rng, c.persona_key(), c.persona_interests()) or c.crawl.next(None, rng)
+        sites = c.store.get("custom_pool")["sites"]
+        nxt = c.crawl.next(category, rng, c.persona_key("SITES"), c.persona_interests("SITES"), sites) or c.crawl.next(None, rng)
         if nxt is None:
             return {"detail": "No eligible domain", "success": False}
         entry, wait = nxt
