@@ -107,3 +107,43 @@ def test_custom_pool_profile_and_log_api(client):
     s = client.get("/api/status", headers=h).json()
     assert s["settings"]["profile"] is None and s["imported"] == {} and client.get("/api/actions", headers=h).json() == []
     assert s["settings"]["theme"] == "dark"  # preferences survive
+
+
+def test_action_timeout_resets_the_browser(tmp_path, monkeypatch):
+    from fauxx_py import engine as engine_module
+    monkeypatch.setattr(engine_module, "ACTION_TIMEOUT_S", 0.05)
+    closed = []
+
+    class Stuck:
+        name, action_type = "dns_noise", "DNS_LOOKUP"
+
+        async def run(self, category, rng):
+            await asyncio.sleep(5)
+
+    class FakeBrowser:
+        async def close(self):
+            closed.append(True)
+
+    async def go():
+        e = Engine(Store(tmp_path / "f.db"), tmp_path, seed=1)
+        e.topic, e.browser = "COOKING", FakeBrowser()
+        await e._act(Stuck())
+        return e
+
+    e = asyncio.run(go())
+    assert closed and e.browser is None and "timed out" in e.store.recent(1)[0]["detail"]
+
+
+def test_abandoned_browser_futures_are_not_errors():
+    from fauxx_py.engine import loop_error_handler
+    forwarded = []
+
+    class Loop:
+        def default_exception_handler(self, context):
+            forwarded.append(context)
+
+    playwright_error = type("TimeoutError", (Exception,), {"__module__": "playwright._impl._errors"})
+    loop_error_handler(Loop(), {"message": "Future exception was never retrieved", "exception": playwright_error()})
+    assert forwarded == []
+    loop_error_handler(Loop(), {"message": "other", "exception": ValueError("x")})
+    assert len(forwarded) == 1

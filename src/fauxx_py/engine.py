@@ -28,6 +28,17 @@ ROTATION_CHECK_S = 1800
 BROWSER_MODULES = {"search", "ad_pollution", "cookie_saturation"}
 
 
+def loop_error_handler(loop, context: dict) -> None:
+    """Cancelling an action mid-navigation (the action timeout, or a shutdown) abandons Playwright's own future, which
+    asyncio later reports as "Future exception was never retrieved". The action is already logged as failed, so the
+    browser library's leftovers are not errors; everything else goes to asyncio's default handler."""
+    exc = context.get("exception")
+    if exc is not None and type(exc).__module__.startswith("playwright"):
+        log.debug("abandoned browser future: %s", type(exc).__name__)
+        return
+    loop.default_exception_handler(context)
+
+
 class Engine:
     def __init__(self, store: Store, data_dir: Path, headless: bool = True, seed: int | None = None):
         self.store, self.data_dir, self.headless = store, Path(data_dir), headless
@@ -188,6 +199,7 @@ class Engine:
         return self.rng.choice(ready) if ready else None
 
     async def run_forever(self) -> None:
+        asyncio.get_running_loop().set_exception_handler(loop_error_handler)
         last_rotation_check = 0.0
         while True:
             try:
@@ -242,16 +254,20 @@ class Engine:
             result = await asyncio.wait_for(module.run(self.topic, self.rng), ACTION_TIMEOUT_S)
         except asyncio.TimeoutError:
             result = {"detail": f"[{self.topic}] {module.name} timed out", "success": False}
+            await self._reset_browser()  # a page stuck mid-load must not be handed to the next action
         except Exception as e:  # noqa: BLE001
             log.warning("action %s failed: %s", module.name, e)
             result = {"detail": f"[{self.topic}] {module.name} failed: {type(e).__name__}", "success": False}
-            if self.browser:
-                await self.browser.close()
-                self.browser = None
+            await self._reset_browser()
         meta = dict(result.get("meta") or {}, module=module.name)
         self.store.log(module.action_type, self.topic, result["detail"], bool(result["success"]), meta)
         print(f"STAT: action {module.name} {'ok' if result['success'] else 'fail'}", flush=True)
         self.current = None
+
+    async def _reset_browser(self) -> None:
+        if self.browser:
+            await self.browser.close()
+            self.browser = None
 
     async def close(self) -> None:
         if self.browser:
