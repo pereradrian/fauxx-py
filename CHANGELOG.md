@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An action that hits its timeout now restarts the browser, and the browser library's abandoned tasks from it are no longer printed as `Future exception was never retrieved`.
+
 ### Added
 
 - Ported more of Fauxx: custom interests, your own searches and sites, custom DNS (DNS-over-HTTPS or plain, through a
