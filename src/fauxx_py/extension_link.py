@@ -196,6 +196,8 @@ class ExtensionBrowser:
 
     def __init__(self, link: ExtensionLink, blocklist, load_images: bool = True):
         self.link, self.blocklist, self.load_images = link, blocklist, load_images
+        self.accept_cookies = False
+        self.accepted = 0  # banners accepted since the action began
         self._persona = ""
         self._page = RemotePage()
         self._open = False
@@ -206,11 +208,18 @@ class ExtensionBrowser:
     async def page(self) -> RemotePage:
         return self._page
 
+    async def _ask(self, type_: str, **fields) -> dict:
+        answer = await self.link.ask(type_, **fields)
+        banners = answer.get("banners")
+        self.accepted += banners if isinstance(banners, int) and 0 < banners < 100 else 0
+        return answer
+
     async def _navigate(self, page: RemotePage, type_: str, url: str) -> Load:
         if self.blocklist.is_url_blocked(url):
             return Load(False, url, failure="blocked")
         self._open = True
-        r = await self.link.ask(type_, url=url, persona=self._persona, images=self.load_images)
+        r = await self._ask(type_, url=url, persona=self._persona, images=self.load_images,
+                            consent=self.accept_cookies)
         hosts = [h for h in r.get("hosts") or [] if isinstance(h, str)][:MAX_HOSTS]
         final = str(r.get("url") or url)[:MAX_URL]
         if r.get("error"):
@@ -229,7 +238,7 @@ class ExtensionBrowser:
         return await self._navigate(page, "click", href)
 
     async def links(self, page: RemotePage) -> list[dict]:
-        found = (await self.link.ask("links")).get("links") or []
+        found = (await self._ask("links")).get("links") or []
         return [{"h": x["h"][:MAX_URL], "t": str(x.get("t") or "")[:MAX_TEXT]} for x in found[:MAX_LINKS]
                 if isinstance(x, dict) and isinstance(x.get("h"), str)]
 
@@ -239,7 +248,7 @@ class ExtensionBrowser:
             self._open = False
             self._page = RemotePage()
             try:
-                await self.link.ask("close")
+                await self._ask("close")
             except LinkLost:
                 pass  # the extension also closes a tab left without orders
 

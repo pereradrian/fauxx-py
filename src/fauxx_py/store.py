@@ -41,6 +41,7 @@ DEFAULTS = {
     "log_retention_days": 7,
     "load_images": True,  # Fauxx defaults to off to save phone data; a desktop has no such cap and pixel trackers need images
     "browser": "builtin",
+    "accept_cookies": False,  # accept the cookie banners of decoy pages (Firefox extension only)
     "modules": {m: True for m in MODULES},
     "engines": {e: True for e in ENGINES},
     "layers": {"self_report": True, "ad_import": True, "personas": True},

@@ -1,15 +1,18 @@
 // fauxx-py decoys: loads the pages your own fauxx-py server asks for, in a hidden tab of a container of its own.
 // The server decides everything (topics, pacing, safety lists, backoff). This side never reads your other tabs, never
-// changes how Firefox presents itself, and never answers a captcha. The one page it writes on is your fauxx-py dashboard,
+// changes how Firefox presents itself, and never answers a captcha. If you say so in the dashboard, it accepts the cookie
+// banners of decoy pages, in the container only. The one page it writes on is your fauxx-py dashboard,
 // to say that it is installed.
 "use strict";
 
 const NAV_TIMEOUT_MS = 30000, POLL_TIMEOUT_MS = 30000, CHECK_TIMEOUT_MS = 5000, ORPHAN_MS = 120000, MAX_LINKS = 60;
+const BANNER_MS = 3000, BANNER_SEARCH_MS = 25000, BANNER_STEP_MS = 500, AFTER_BANNER_MS = 8000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let config = { server: "", key: "", client: "", paused: false, persona: "", container: "" };
 let state = "off";          // off | connected | retrying | refused | busy_elsewhere | paused, shown in the popup
 let done = 0, problem = "";
+let banners = 0;            // accepted and not yet told to the server
 let wake = () => {};
 let decoy = null;           // the open decoy tab: { id, openedAt, visited, verdicts, images, nav, listeners }
 
@@ -77,7 +80,8 @@ async function loop() {
       state = "connected";
       wait = 2000;
       if (!command || key !== config.key) continue;
-      const result = await run(command);
+      const result = { ...await run(command), banners };
+      banners = 0;
       await call("result", { id: command.id, result }, CHECK_TIMEOUT_MS * 2);
     } catch (error) {
       if (key !== config.key) continue;
@@ -96,7 +100,7 @@ async function run(command) {
     if (command.type === "goto") return await navigate(command, (tab) => browser.tabs.update(tab.id, { url: command.url }));
     if (command.type === "click") return await navigate(command, (tab) => click(tab, command.url));
     if (command.type === "links") return { links: await links() };
-    if (command.type === "close") { await closeDecoy(); return {}; }
+    if (command.type === "close") { await afterBanner(); await closeDecoy(); return {}; }
     return { error: "unavailable", detail: `this extension does not know "${command.type}": update it` };
   } catch (error) {
     problem = String(error && error.message || error).slice(0, 200);
@@ -198,10 +202,28 @@ function headers(tab, d) {
   return {};
 }
 
+// Banners often come several seconds late, so the search goes on during the whole visit; the server's answer waits for it only
+// a little (BANNER_MS). A page that has just been accepted stays open for a while: only now does it load its trackers and ads.
+async function acceptCookies(tab, nav) {
+  for (const end = Date.now() + BANNER_SEARCH_MS; Date.now() < end; await sleep(BANNER_STEP_MS)) {
+    if (decoy !== tab || tab.visit !== nav) return;
+    const pressed = await browser.tabs.executeScript(tab.id, { file: "consent.js", allFrames: true, matchAboutBlank: true, runAt: "document_end" })
+      .catch(() => []);   // the page is being replaced
+    if (pressed.includes(true)) { banners += 1; tab.acceptedAt = Date.now(); return; }
+  }
+}
+
+async function afterBanner() {
+  if (decoy && decoy.acceptedAt) await sleep(Math.max(0, decoy.acceptedAt + AFTER_BANNER_MS - Date.now()));
+}
+
 async function navigate(command, start) {
+  await afterBanner();
   const tab = await open(command);
+  tab.acceptedAt = 0;
   tab.verdicts.set(command.url, false);   // the server checked this one before asking for it
   const nav = { request: null, status: null, hosts: new Set() };
+  tab.visit = nav;   // ends the search for a banner on the page before
   const settled = new Promise((resolve) => { nav.resolve = resolve; });
   tab.nav = nav;
   const timer = setTimeout(() => nav.resolve({ error: "timeout" }), NAV_TIMEOUT_MS);
@@ -209,6 +231,7 @@ async function navigate(command, start) {
     if (await start(tab) === false) return { error: "missing", url: command.url };
     const result = await settled;
     if (!result.error) done += 1;
+    if (!result.error && command.consent === true) await Promise.race([acceptCookies(tab, nav), sleep(BANNER_MS)]);
     return { url: command.url, status: nav.status, hosts: [...nav.hosts], ...result };
   } finally {
     clearTimeout(timer);

@@ -141,6 +141,9 @@ pairing code** and paste the code in the extension's popup.
 
 - The server still decides everything: topics, pacing, safety lists and backoff. The extension loads the page it is told
   to and reports the address, the HTTP status, the host names the page loaded and its links.
+- Cookie banners are left unanswered unless you tick **Accept cookie banners on decoy pages** (off by default). Then the
+  extension presses the page's own accept button, in the decoy tab only. The consent is kept in the persona's cookies and
+  deleted with them. More trackers then see the persona, and your IP address. Some banners are not recognised.
 - Pages load in a muted, hidden tab, in a container with its own cookies: your logins are never sent. The container and
   its cookies are deleted when the persona rotates. The tab closes after each action, and its addresses are removed from
   the history and from the recently closed tabs, except those you had visited yourself.
@@ -173,7 +176,8 @@ The ads you get hint at the profile advertisers have of you. A fork of [AdNausea
   it blocks, hides, changes and clicks nothing.
 - **Ads the decoys get** is a series of its own: the ads seen on decoy pages in your Firefox, noted without touching them.
   Those not about their page's topic hint at whether advertisers believe the persona. Expect few: most sites in the EU
-  show no ads until their cookie banner is answered, and the decoys leave it unanswered.
+  show no ads until their cookie banner is answered, which the decoys do only if you allow it
+  in Settings > Modules.
 - The server gets the ad's title and text, its network, and the site and path it leads to; never the page it was on
   (only a salted hash of its domain, to count sites), nor the query string of the link. Ads in private windows stay out.
 - An ad's topic comes from the advertiser's site or the ad's words (English and Spanish). When unsure it stays unknown:

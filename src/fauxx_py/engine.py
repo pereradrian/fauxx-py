@@ -267,6 +267,8 @@ class Engine:
                                            self.headless, load_images=bool(self.store.get("load_images")),
                                            proxy_port=self.proxy.port if self.proxy else None)
                 self.browser.load_images = bool(self.store.get("load_images"))
+                if self.uses_firefox():
+                    self.browser.accept_cookies, self.browser.accepted = bool(self.store.get("accept_cookies")), 0
                 await self.browser.use_persona(self.persona_key("SITES").replace(":", "-"))
             result = await asyncio.wait_for(module.run(self.topic, self.rng), ACTION_TIMEOUT_S)
             if browses:
@@ -281,6 +283,8 @@ class Engine:
         meta = dict(result.get("meta") or {}, module=module.name)
         if browses and self.uses_firefox():
             meta["browser"] = "firefox"
+            if getattr(self.browser, "accepted", 0):
+                meta["banners"] = self.browser.accepted
         self.store.log(module.action_type, self.topic, result["detail"], bool(result["success"]), meta)
         print(f"STAT: action {module.name} {'ok' if result['success'] else 'fail'}", flush=True)
         self.current = None

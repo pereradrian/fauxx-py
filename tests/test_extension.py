@@ -234,3 +234,19 @@ def test_no_name_on_the_dashboard_looks_like_an_ad():
     page = (Path(extension_link.__file__).parent / "dashboard.html").read_text(encoding="utf-8")
     names = [n for value in re.findall(r'(?:id|class)="([^"]+)"', page) for n in value.split()]
     assert names and not [n for n in names if re.search(r"(^|[-_])(ads?|advert|banner|sponsor\w*|promo)([-_]|$)", n, re.I)]
+
+
+def test_cookie_banners_are_accepted_only_if_the_owner_says_so(tmp_path):
+    async def scenario(engine, fox):
+        browser = ExtensionBrowser(engine.link, engine.domain_blocklist)
+        page = await browser.page()
+        await browser.goto(page, "https://example.org/")
+        assert fox.seen[-1]["consent"] is False
+        browser.accept_cookies = True
+        await browser.goto(page, "https://example.org/")
+        assert fox.seen[-1]["consent"] is True
+        await browser.finish()
+        assert browser.accepted == 3  # one reported with each answer
+    answers = iter([1, 1, 1])
+    with_firefox(tmp_path, lambda c: {"url": "https://example.org/", "status": 200, "hosts": [], "banners": next(answers)}, scenario)
+    assert Store(tmp_path / "new.db").get("accept_cookies") is False

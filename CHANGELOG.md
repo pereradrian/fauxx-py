@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows
 - Several Firefoxes can be paired with one server; the dashboard knows whether the one it is open in is.
 - Fixed: pairing the AdNauseam fork again, or moving to it from AdNauseam, stored every ad a second time. Copies already stored are removed.
 - Fixed: ad blockers hid the AdNauseam box, its pairing code and the advertisers table, because of their names.
+- The decoys can accept cookie banners in their own container (extension 0.3.0, off by default), so that sites show them ads
+  and trackers build the persona's profile.
 - **Ads the decoys get** page: the ads seen on decoy pages, kept apart, and how many fit the persona.
 - Firefox extension, downloadable from the dashboard: the decoy pages can load in your own Firefox, in a hidden tab of a
   separate container. New setting `browser` (built-in by default); the log records which one was used.

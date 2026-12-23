@@ -158,7 +158,7 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
             if int(body["log_retention_days"]) not in LOG_RETENTION_CHOICES:
                 raise HTTPException(400, "unsupported retention")
             store.set("log_retention_days", int(body["log_retention_days"]))
-        for key in ("load_images", "adversarial", "consented", "onboarded"):
+        for key in ("load_images", "accept_cookies", "adversarial", "consented", "onboarded"):
             if key in body:
                 store.set(key, bool(body[key]))
         if "browser" in body:
