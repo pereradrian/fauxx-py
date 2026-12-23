@@ -50,6 +50,10 @@ def classify(status: int | None, error: str | None) -> str | None:
     return None
 
 
+class BrowserDied(Exception):
+    """The page or the whole browser is gone (typically killed for memory): not the site's fault, so no strike for it."""
+
+
 class Browser:
     def __init__(self, data_dir: Path, blocklist, locale_tag: str, region: str, headless: bool = True,
                  load_images: bool = False, proxy_port: int | None = None):
@@ -60,10 +64,11 @@ class Browser:
         self._ctx = None
         self._persona = None
         self._hosts: list[str] = []
+        self._dead = False
 
     async def use_persona(self, persona_id: str) -> None:
         """Switch to the persona's own cookie jar, site storage and cache; older personas' jars are deleted."""
-        if self._persona == persona_id and self._ctx:
+        if self._persona == persona_id and self._ctx and not self._dead:
             return
         await self.close()
         from playwright.async_api import async_playwright
@@ -79,7 +84,26 @@ class Browser:
         self._ctx.set_default_navigation_timeout(NAV_TIMEOUT_MS)
         await self._ctx.route("**/*", self._gate)
         self._ctx.on("request", lambda r: self._hosts.append(urlsplit(r.url).hostname or ""))
+        self._dead = False
+        for page in self._ctx.pages:
+            self._watch(page)
+        self._ctx.on("page", self._watch)
+        self._ctx.on("close", self._died)
         self._persona = persona_id
+
+    def _watch(self, page) -> None:
+        page.on("crash", self._died)
+
+    def _died(self, _source) -> None:
+        self._dead = True
+
+    def _failed(self, url: str, error: Exception) -> Load:
+        """A crashed page answers every later navigation with an error, so it must be replaced, never retried."""
+        text = str(error) or "error"
+        if self._dead or "crashed" in text or "has been closed" in text:
+            self._dead = True
+            raise BrowserDied(text.splitlines()[0][:200]) from None
+        return Load(False, url, None, classify(None, text), self.take_hosts())
 
     async def _gate(self, route):
         req = route.request
@@ -103,7 +127,7 @@ class Browser:
             status = resp.status if resp else None
             return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts())
         except Exception as e:  # noqa: BLE001 - Playwright raises one Error type for every network failure
-            return Load(False, url, None, classify(None, str(e) or "error"), self.take_hosts())
+            return self._failed(url, e)
 
     def take_hosts(self) -> list[str]:
         hosts, self._hosts = self._hosts, []
@@ -128,10 +152,15 @@ class Browser:
             status = resp.status if resp else None
             return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts())
         except Exception as e:  # noqa: BLE001
-            return Load(False, href, None, classify(None, str(e) or "error"), self.take_hosts())
+            return self._failed(href, e)
 
     async def finish(self) -> None:
-        """After an action: nothing to do, the page stays until the next one."""
+        """After an action: close the windows its pages opened (each keeps a process and its memory). Ours stays."""
+        for extra in self._ctx.pages[1:] if self._ctx else []:
+            try:
+                await extra.close()
+            except Exception:  # noqa: BLE001 - it closed or crashed on its own
+                pass
 
     async def close(self) -> None:
         if self._ctx:

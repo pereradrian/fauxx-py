@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The built-in browser no longer fails for good after its page crashes (for example, killed for memory): every later
+  visit used to fail as `transient`, and healthy sites were held back for it. The browser is now restarted and the site
+  gets no strike.
+- Windows opened by decoy pages are closed after each action; they used to pile up and fill the memory.
 - An action that hits its timeout now restarts the browser, and the browser library's abandoned tasks from it are no longer printed as `Future exception was never retrieved`.
 
 ### Added
