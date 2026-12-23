@@ -184,3 +184,13 @@ def test_budget_capacity_and_scheduler():
     delay, _ = s.next_delay(b, now, 0)
     assert delay >= 60
     assert s.next_delay(b, now, 999)[0] == 300  # hourly ceiling
+
+
+def test_reads_from_several_threads_do_not_mix(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    store = Store(tmp_path / "t.db")
+    for n in range(20):
+        store.set(f"k{n}", n)
+    read = lambda i: all(store.get(f"k{n}") == n for n in range(20) for _ in range(20))
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(read, range(40)))

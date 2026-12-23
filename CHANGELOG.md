@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Dashboard requests running at the same time could mix up each other's rows or fail with a database error.
 - The built-in browser no longer fails for good after its page crashes (for example, killed for memory): every later
   visit used to fail as `transient`, and healthy sites were held back for it. The browser is now restarted and the site
   gets no strike.
@@ -16,6 +17,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Ads you get** page: statistics of the ads you are shown, reported by a fork of AdNauseam with its own pairing key.
+  Monitoring only; the decoys do not use it.
 - Firefox extension, downloadable from the dashboard: the decoy pages can load in your own Firefox, in a hidden tab of a
   separate container. New setting `browser` (built-in by default); the log records which one was used.
 - Ported more of Fauxx: custom interests, your own searches and sites, custom DNS (DNS-over-HTTPS or plain, through a

@@ -61,6 +61,18 @@ def _digest(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+def accepts(stored: str | None, authorization: str) -> bool:
+    """Whether the Authorization header carries the key whose hash is `stored`."""
+    scheme, _, key = authorization.partition(" ")
+    return bool(stored and key) and scheme.lower() == "bearer" and hmac.compare_digest(_digest(key.strip()), stored)
+
+
+def new_key(store, setting: str, prefix: str = "") -> str:
+    key = prefix + secrets.token_urlsafe(32)
+    store.set(setting, _digest(key))
+    return key
+
+
 class ExtensionLink:
     def __init__(self, store, on_connect=lambda: None, clock=time.monotonic):
         self.store, self.on_connect, self.clock = store, on_connect, clock
@@ -79,18 +91,14 @@ class ExtensionLink:
 
     def pair(self) -> str:
         self._forget_client()
-        key = secrets.token_urlsafe(32)
-        self.store.set("extension_key", _digest(key))
-        return key
+        return new_key(self.store, "extension_key")
 
     def unpair(self) -> None:
         self._forget_client()
         self.store.set("extension_key", None)
 
     def accepts(self, authorization: str) -> bool:
-        stored = self.store.get("extension_key")
-        scheme, _, key = authorization.partition(" ")
-        return bool(stored and key) and scheme.lower() == "bearer" and hmac.compare_digest(_digest(key.strip()), stored)
+        return accepts(self.store.get("extension_key"), authorization)
 
     def _forget_client(self) -> None:
         self.client = self.version = self._seen = None

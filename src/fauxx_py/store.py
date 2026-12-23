@@ -17,6 +17,7 @@ MIN_ACTIVE_ENGINES = 2
 BROWSERS = ["builtin", "firefox"]  # Playwright's Chromium, or the user's Firefox (extension_link.py)
 LOG_RETENTION_CHOICES = [1, 3, 7, 14, 30, 90]
 IMPORT_MAX_AGE_DAYS = 90
+ADS_RETENTION_DAYS = 365
 THEMES = ["system", "light", "dark"]
 UI_LANGUAGES = ["system", "en", "es", "fr", "ru"]
 
@@ -60,21 +61,33 @@ CREATE TABLE IF NOT EXISTS personas (id TEXT PRIMARY KEY, data TEXT NOT NULL, ac
 CREATE TABLE IF NOT EXISTS health (key TEXT PRIMARY KEY, kind TEXT, strikes INTEGER, last_failure REAL, until REAL);
 CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY, platform TEXT NOT NULL, series TEXT NOT NULL,
     at REAL NOT NULL, categories TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, at REAL NOT NULL, kind TEXT, advertiser TEXT, network TEXT, title TEXT,
+    text TEXT, path TEXT, site TEXT, clicked INTEGER NOT NULL, category TEXT);
+CREATE INDEX IF NOT EXISTS ads_at ON ads(at);
 """
 
 
 class Store:
     def __init__(self, path: str | Path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.lock = threading.RLock()
         self.db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
-        self.lock = threading.Lock()
         self._migrate_imports()
+
+    def _read(self, sql: str, args=()) -> list[tuple]:
+        """Every read goes through the lock: requests run in several threads on this one connection, and two running the
+        same statement at once mix up their rows."""
+        with self.lock:
+            return self.db.execute(sql, args).fetchall()
+
+    def _first(self, sql: str, args=()) -> tuple | None:
+        return next(iter(self._read(sql, args)), None)
 
     def _migrate_imports(self) -> None:
         """Version 0.1.0 kept the import as a setting; it becomes the first snapshot."""
-        old = self.db.execute("SELECT value FROM settings WHERE key='imported'").fetchone()
+        old = self._first("SELECT value FROM settings WHERE key='imported'")
         if old:
             for platform, cats in (json.loads(old[0]) or {}).items():
                 self.add_snapshot(platform, "POISONED", cats)
@@ -82,7 +95,7 @@ class Store:
 
     # settings -------------------------------------------------------------------------------------------------
     def get(self, key: str):
-        row = self.db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        row = self._first("SELECT value FROM settings WHERE key=?", (key,))
         if row is None:
             return json.loads(json.dumps(DEFAULTS.get(key)))
         value = json.loads(row[0])
@@ -123,19 +136,19 @@ class Store:
             sql, args = sql + " AND category=?", args + [category]
         if success is not None:
             sql, args = sql + " AND success=?", args + [int(success)]
-        rows = self.db.execute(sql + " ORDER BY id DESC LIMIT ?", args + [limit]).fetchall()
+        rows = self._read(sql + " ORDER BY id DESC LIMIT ?", args + [limit])
         return [{"at": r[0], "type": r[1], "category": r[2], "detail": r[3], "success": bool(r[4]),
                  "meta": json.loads(r[5] or "{}")} for r in rows]
 
     def count_since(self, since: float) -> int:
-        return self.db.execute("SELECT COUNT(*) FROM actions WHERE at>=?", (since,)).fetchone()[0]
+        return self._read("SELECT COUNT(*) FROM actions WHERE at>=?", (since,))[0][0]
 
     def times_since(self, since: float) -> list[float]:
-        return [r[0] for r in self.db.execute("SELECT at FROM actions WHERE at>=? ORDER BY at", (since,))]
+        return [r[0] for r in self._read("SELECT at FROM actions WHERE at>=? ORDER BY at", (since,))]
 
     def summary(self, since: float) -> dict:
         out: dict = {"by_type": {}, "by_category": {}, "failed": 0}
-        for t, c, s in self.db.execute("SELECT type,category,success FROM actions WHERE at>=?", (since,)):
+        for t, c, s in self._read("SELECT type,category,success FROM actions WHERE at>=?", (since,)):
             out["by_type"][t] = out["by_type"].get(t, 0) + 1
             if c:
                 out["by_category"][c] = out["by_category"].get(c, 0) + 1
@@ -146,20 +159,38 @@ class Store:
         days = int(self.get("log_retention_days") or 7)
         with self.lock:
             self.db.execute("DELETE FROM actions WHERE at<?", ((now or time.time()) - days * 86400,))
+            self.db.execute("DELETE FROM ads WHERE at<?", ((now or time.time()) - ADS_RETENTION_DAYS * 86400,))
+
+    def decoy_categories(self, since: float) -> dict[str, int]:
+        return dict(self._read("SELECT category,COUNT(*) FROM actions WHERE at>=? AND success=1 AND category IS NOT NULL "
+                               "GROUP BY category", (since,)))
+
+    # ads the user was shown (ads.py) ----------------------------------------------------------------------------
+    AD_FIELDS = ("id", "at", "kind", "advertiser", "network", "title", "text", "path", "site", "clicked", "category")
+
+    def add_ads(self, ads: list[dict]) -> None:
+        """A repeated id replaces the ad: the fork reports it again once it knows where the click ends."""
+        with self.lock:
+            self.db.executemany(f"INSERT OR REPLACE INTO ads({','.join(self.AD_FIELDS)}) VALUES({','.join('?' * len(self.AD_FIELDS))})",
+                                [tuple(ad[f] for f in self.AD_FIELDS) for ad in ads])
+
+    def ads(self, since: float = 0, limit: int = -1) -> list[dict]:
+        rows = self._read(f"SELECT {','.join(self.AD_FIELDS)} FROM ads WHERE at>=? ORDER BY at DESC LIMIT ?", (since, limit))
+        return [dict(zip(self.AD_FIELDS, r), clicked=bool(r[9])) for r in rows]
 
     # personas -------------------------------------------------------------------------------------------------
     def active_persona(self) -> dict | None:
-        row = self.db.execute("SELECT data FROM personas WHERE active=1").fetchone()
+        row = self._first("SELECT data FROM personas WHERE active=1")
         return json.loads(row[0]) if row else None
 
     def previous_persona(self) -> dict | None:
         """The persona before the active one (it keeps serving channels whose adoption lag has not elapsed)."""
-        row = self.db.execute("SELECT data FROM personas WHERE active=0 ORDER BY json_extract(data,'$.created_at') DESC "
-                              "LIMIT 1").fetchone()
+        row = self._first("SELECT data FROM personas WHERE active=0 ORDER BY json_extract(data,'$.created_at') DESC "
+                          "LIMIT 1")
         return json.loads(row[0]) if row else None
 
     def recent_personas(self, limit: int = 4) -> list[dict]:
-        return [json.loads(r[0]) for r in self.db.execute(
+        return [json.loads(r[0]) for r in self._read(
             "SELECT data FROM personas ORDER BY json_extract(data,'$.created_at') DESC LIMIT ?", (limit,))]
 
     def activate_persona(self, persona: dict) -> None:
@@ -175,7 +206,7 @@ class Store:
 
     def snapshots(self) -> list[dict]:
         return [{"platform": r[0], "series": r[1], "at": r[2], "categories": json.loads(r[3])}
-                for r in self.db.execute("SELECT platform,series,at,categories FROM snapshots ORDER BY at")]
+                for r in self._read("SELECT platform,series,at,categories FROM snapshots ORDER BY at")]
 
     def imported(self, now: float | None = None) -> dict[str, list[str]]:
         """Each platform's latest POISONED import, ignoring any older than IMPORT_MAX_AGE_DAYS."""
@@ -188,7 +219,7 @@ class Store:
         return {p: v[1] for p, v in out.items()}
 
     def last_import_at(self) -> float | None:
-        row = self.db.execute("SELECT MAX(at) FROM snapshots").fetchone()
+        row = self._first("SELECT MAX(at) FROM snapshots")
         return row[0]
 
     def clear_snapshots(self) -> None:
@@ -198,7 +229,7 @@ class Store:
     # health ---------------------------------------------------------------------------------------------------
     def health(self) -> dict[str, dict]:
         return {r[0]: {"kind": r[1], "strikes": r[2], "last_failure": r[3], "until": r[4]}
-                for r in self.db.execute("SELECT key,kind,strikes,last_failure,until FROM health")}
+                for r in self._read("SELECT key,kind,strikes,last_failure,until FROM health")}
 
     def put_health(self, key: str, record: dict | None) -> None:
         with self.lock:
@@ -211,6 +242,6 @@ class Store:
     # clear everything the user entered or the engine learned (keeps preferences) ------------------------------
     def clear_all_data(self) -> None:
         with self.lock:
-            for table in ("actions", "personas", "health", "snapshots"):
+            for table in ("actions", "personas", "health", "snapshots", "ads"):
                 self.db.execute(f"DELETE FROM {table}")
             self.db.execute("DELETE FROM settings WHERE key IN ('profile','custom_pool','consented','onboarded')")

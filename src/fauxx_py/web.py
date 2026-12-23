@@ -12,9 +12,9 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 
-from . import __version__, assets, custompool, dns, extension_link, importers, logexport
+from . import __version__, ads, assets, custompool, dns, extension_link, importers, logexport
 from .engine import Engine
 from .gateway_signin import came_through_gateway
 from .mapper import map_interest
@@ -64,7 +64,9 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         # /health (status and version only) stays open: the liveness control a proxy or a neighbour container uses.
         # /api/extension/* is called by the extension, which has no gateway session: the pairing key protects it.
         if request.url.path.startswith("/api/extension/"):
-            if not engine.link.accepts(request.headers.get("authorization", "")):
+            sent = request.headers.get("authorization", "")
+            ads_route = request.url.path == "/api/extension/ads"  # the AdNauseam fork has a key of its own, good only here
+            if not (extension_link.accepts(store.get("ads_key"), sent) if ads_route else engine.link.accepts(sent)):
                 return JSONResponse({"detail": "not paired"}, status_code=401)
         elif request.url.path != "/health" and not came_through_gateway(request.headers,
                                                                        request.client.host if request.client else ""):
@@ -313,6 +315,45 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
     async def extension_check(request: Request):
         body = await extension_body(request)
         return {"blocked": engine.domain_blocklist.is_url_blocked(str(body.get("url") or ""))}
+
+    # the ads the user is shown, reported by the AdNauseam fork (ads.py) --------------------------------------------
+    fork_file = data_dir / "adnauseam-fauxx.xpi"  # too big and under another license to ship here: the owner drops it in
+
+    @app.post("/api/extension/ads")
+    async def report_ads(request: Request):
+        body = await request.json()
+        batch = body.get("ads") if isinstance(body, dict) else None
+        if not isinstance(batch, list) or len(batch) > ads.MAX_BATCH:
+            raise HTTPException(400, "bad request")
+        now = time.time()
+        good = await asyncio.to_thread(lambda: [ad for ad in (ads.clean(raw, now) for raw in batch) if ad])
+        store.add_ads(good)
+        store.set("ads_seen", now)
+        return {"stored": len(good)}
+
+    @app.get("/api/ads")
+    def recent_ads(limit: int = 50):
+        return store.ads(limit=max(1, min(limit, 1000)))
+
+    @app.get("/api/ads/stats")
+    def ad_stats(days: int = 30):
+        return ads.stats(store, max(1, min(days, 365))) | {"paired": bool(store.get("ads_key")), "seen": store.get("ads_seen"),
+                                                          "download": fork_file.is_file()}
+
+    @app.post("/api/ads/pairing")
+    def pair_ads():
+        return {"key": extension_link.new_key(store, "ads_key", "ads-")}
+
+    @app.delete("/api/ads/pairing")
+    def unpair_ads():
+        store.set("ads_key", None)
+        return {"ok": True}
+
+    @app.get("/api/ads/extension.xpi")
+    def fork_download():
+        if not fork_file.is_file():
+            raise HTTPException(404, "the extension file has not been added to the data folder")
+        return FileResponse(fork_file, media_type="application/octet-stream", filename=fork_file.name)
 
     @app.post("/api/persona/rotate")
     def rotate():

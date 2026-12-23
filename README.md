@@ -144,10 +144,29 @@ pairing code** and paste the code in the extension's popup.
 - While Firefox is closed, searches and page visits wait and only DNS noise runs.
 - The file is **not signed by Mozilla**. Developer Edition, Nightly and ESR install it from `about:addons` once
   `xpinstall.signatures.required` is `false`; the normal Firefox only loads it until it restarts (`about:debugging`).
-- An ad blocker in that Firefox stops the trackers the decoys are meant for, and Firefox keeps third-party cookies
+- An ad blocker in that Firefox stops the trackers the decoys are meant for (the [AdNauseam fork](#what-advertisers-show-you)
+  does not), and Firefox keeps third-party cookies
   separate per site, so cookie saturation reaches less there than in Chromium. Custom DNS does not apply to it.
 
 Behind a proxy, let `/api/extension/*` through without the proxy's own password: the pairing key protects it.
+
+## What advertisers show you
+
+The ads you get hint at the profile advertisers have of you. A fork of [AdNauseam](https://github.com/dhowe/AdNauseam)
+(GPL-3.0, kept in its own repository) works as AdNauseam does and also reports the ads it collects here; Dashboard >
+**Ads you get** shows their topics next to the decoys' topics, the advertisers, the networks and the days.
+
+- **Monitoring only**: the decoys do not use this data.
+- It runs next to the decoy extension, with a pairing key of its own that can only report ads. In the decoys' container
+  it blocks, hides, collects and clicks nothing.
+- The server gets the ad's title and text, its network, and the site and path it leads to; never the page it was on
+  (only a salted hash of its domain, to count sites), nor the query string of the link. Ads in private windows stay out.
+- An ad's topic comes from the advertiser's site or the ad's words (English and Spanish). When unsure it stays unknown:
+  on Fauxx's own queries, held out, about 4 in 5 get a topic and 84% of those are right. Real ads may do worse.
+- Many ads follow the topic of the page, not the reader. An advertiser seen on 3 or more sites says more about you.
+- Clicking ads is AdNauseam's own feature, with its own switch, in your browser. fauxx-py itself never clicks an ad.
+- Ads are kept for a year. To offer the fork for download in the dashboard, put its file in the data folder as
+  `adnauseam-fauxx.xpi`.
 
 ## Development
 

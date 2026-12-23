@@ -1,0 +1,87 @@
+"""The ads reported by the AdNauseam fork: its key, what is stored, how ads are classified and counted."""
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from fauxx_py import ads
+from fauxx_py.web import create_app
+
+NOW = time.time()
+
+
+def ad(n=0, **changes):
+    return {"id": f"{n:024x}", "found": NOW * 1000, "kind": "img", "host": "www.tienda.example", "via": "ad.doubleclick.net",
+            "path": "/", "title": "Vuelos baratos a Roma desde Madrid", "text": "", "site": "a" * 12, "clicked": False} | changes
+
+
+@pytest.fixture
+def app(tmp_path):
+    return create_app(tmp_path, start_engine=False)
+
+
+@pytest.fixture
+def client(app):
+    return TestClient(app, client=("127.0.0.1", 1), base_url="http://127.0.0.1")
+
+
+def auth(key):
+    return {"Authorization": f"Bearer {key}"}
+
+
+def test_each_extension_has_its_own_key(client, app):
+    ads_key, decoy_key = client.post("/api/ads/pairing").json()["key"], app.state.engine.link.pair()
+    report = lambda key: client.post("/api/extension/ads", json={"ads": []}, headers=auth(key)).status_code
+    check = lambda key: client.post("/api/extension/check", json={"client": "c" * 10}, headers=auth(key)).status_code
+    assert report(ads_key) == 200 and report(decoy_key) == 401 and report("") == 401
+    assert check(ads_key) == 401 and check(decoy_key) != 401
+    client.delete("/api/ads/pairing")
+    assert report(ads_key) == 401 and app.state.engine.link.accepts(f"Bearer {decoy_key}")
+
+
+def test_reported_ads_are_stored_once_and_cleared(client, app):
+    key = client.post("/api/ads/pairing").json()["key"]
+    send = lambda *batch: client.post("/api/extension/ads", json={"ads": list(batch)}, headers=auth(key))
+    assert send(ad(1), ad(2), {"id": "x"}, "junk", ad(3, host="<b>")).json() == {"stored": 2}
+    send(ad(1, clicked=True))
+    rows = {r["id"][-1]: r for r in client.get("/api/ads").json()}
+    assert len(rows) == 2 and rows["1"]["clicked"] and not rows["2"]["clicked"]
+    assert send(*[ad(n) for n in range(ads.MAX_BATCH + 1)]).status_code == 400
+    assert client.post("/api/extension/ads", json=[], headers=auth(key)).status_code == 400
+    app.state.engine.store.clear_all_data()
+    assert client.get("/api/ads").json() == []
+
+
+@pytest.mark.parametrize("changes, advertiser, network", [
+    ({}, "tienda.example", "Google"),
+    ({"host": "ad.doubleclick.net"}, None, "Google"),
+    ({"host": "shop.example", "via": "shop.example"}, "shop.example", None),
+    ({"host": "store.google.com"}, "store.google.com", "Google"),
+])
+def test_advertiser_and_network(changes, advertiser, network):
+    got = ads.clean(ad(**changes), NOW)
+    assert (got["advertiser"], got["network"]) == (advertiser, network)
+
+
+@pytest.mark.parametrize("text, category", [
+    ("Vuelos baratos a Roma desde Madrid", "TRAVEL"), ("Pienso para perros adultos -20%", "PETS"),
+    ("Pisos en venta en Valencia", "REAL_ESTATE"), ("Descubre más", None), ("", None),
+])
+def test_classify_spanish_and_unsure(text, category):
+    assert ads.classify("unknown.example", text) == category
+
+
+def test_statistics(app):
+    store = app.state.engine.store
+    batch = [ad(n, site=f"{n:012x}") for n in range(3)] + [ad(9, title="", host="other.example"), ad(8, found=(NOW - 60 * 86400) * 1000)]
+    store.add_ads([ads.clean(a, NOW) for a in batch])
+    got = ads.stats(store, 30)
+    assert (got["total"], got["advertisers"], got["retargeted"], got["classified"]) == (4, 2, 1, 3)
+    assert got["ads"] == {"TRAVEL": 1.0} and not got["enough"] and got["top"][0]["sites"] == 3
+    assert ads.stats(store, 90)["total"] == 5
+
+
+def test_download_only_when_the_file_is_there(client, tmp_path):
+    assert client.get("/api/ads/extension.xpi").status_code == 404 and not client.get("/api/ads/stats").json()["download"]
+    (tmp_path / "adnauseam-fauxx.xpi").write_bytes(b"x")
+    assert client.get("/api/ads/extension.xpi").content == b"x"
