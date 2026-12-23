@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS health (key TEXT PRIMARY KEY, kind TEXT, strikes INTE
 CREATE TABLE IF NOT EXISTS snapshots (id INTEGER PRIMARY KEY, platform TEXT NOT NULL, series TEXT NOT NULL,
     at REAL NOT NULL, categories TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS ads (id TEXT PRIMARY KEY, at REAL NOT NULL, kind TEXT, advertiser TEXT, network TEXT, title TEXT,
-    text TEXT, path TEXT, site TEXT, clicked INTEGER NOT NULL, category TEXT);
+    text TEXT, path TEXT, site TEXT, clicked INTEGER NOT NULL, category TEXT,
+    series TEXT NOT NULL DEFAULT 'user', page_topic TEXT, persona TEXT);
 CREATE INDEX IF NOT EXISTS ads_at ON ads(at);
 """
 
@@ -75,6 +76,10 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
         self._migrate_imports()
+        have = {r[1] for r in self._read("PRAGMA table_info(ads)")}
+        for column in ("series TEXT NOT NULL DEFAULT 'user'", "page_topic TEXT", "persona TEXT"):
+            if column.split()[0] not in have:  # the first version of the table knew only the user's ads
+                self.db.execute(f"ALTER TABLE ads ADD COLUMN {column}")
 
     def _read(self, sql: str, args=()) -> list[tuple]:
         """Every read goes through the lock: requests run in several threads on this one connection, and two running the
@@ -166,7 +171,8 @@ class Store:
                                "GROUP BY category", (since,)))
 
     # ads the user was shown (ads.py) ----------------------------------------------------------------------------
-    AD_FIELDS = ("id", "at", "kind", "advertiser", "network", "title", "text", "path", "site", "clicked", "category")
+    AD_FIELDS = ("id", "at", "kind", "advertiser", "network", "title", "text", "path", "site", "clicked", "category",
+                 "series", "page_topic", "persona")
 
     def add_ads(self, ads: list[dict]) -> None:
         """A repeated id replaces the ad: the fork reports it again once it knows where the click ends."""
@@ -174,8 +180,9 @@ class Store:
             self.db.executemany(f"INSERT OR REPLACE INTO ads({','.join(self.AD_FIELDS)}) VALUES({','.join('?' * len(self.AD_FIELDS))})",
                                 [tuple(ad[f] for f in self.AD_FIELDS) for ad in ads])
 
-    def ads(self, since: float = 0, limit: int = -1) -> list[dict]:
-        rows = self._read(f"SELECT {','.join(self.AD_FIELDS)} FROM ads WHERE at>=? ORDER BY at DESC LIMIT ?", (since, limit))
+    def ads(self, since: float = 0, limit: int = -1, series: str = "user") -> list[dict]:
+        rows = self._read(f"SELECT {','.join(self.AD_FIELDS)} FROM ads WHERE at>=? AND series=? "
+                          "ORDER BY at DESC LIMIT ?", (since, series, limit))
         return [dict(zip(self.AD_FIELDS, r), clicked=bool(r[9])) for r in rows]
 
     # personas -------------------------------------------------------------------------------------------------

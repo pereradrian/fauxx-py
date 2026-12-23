@@ -336,6 +336,9 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
             raise HTTPException(400, "bad request")
         now = time.time()
         good = await asyncio.to_thread(lambda: [ad for ad in (ads.clean(raw, now) for raw in batch) if ad])
+        for ad in good:
+            if ad["series"] == "decoys":
+                ad["page_topic"], ad["persona"] = engine.visit_at(ad["at"])
         store.add_ads(good)
         version = str(body.get("version") or "")
         store.set("ads_version", version if re.fullmatch(r"[0-9.]{1,20}", version) else None)
@@ -343,12 +346,12 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         return {"stored": len(good)}
 
     @app.get("/api/ads")
-    def recent_ads(limit: int = 50):
-        return store.ads(limit=max(1, min(limit, 1000)))
+    def recent_ads(limit: int = 50, series: str = "user"):
+        return store.ads(limit=max(1, min(limit, 1000)), series=series)
 
     @app.get("/api/ads/stats")
-    def ad_stats(days: int = 30):
-        return ads.stats(store, max(1, min(days, 365)))
+    def ad_stats(days: int = 30, series: str = "user"):
+        return ads.stats(store, max(1, min(days, 365)), series=series)
 
     @app.post("/api/ads/pairing")
     def pair_ads():

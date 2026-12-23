@@ -3,6 +3,7 @@ pay for the action from the budget, and wait as the session scheduler says."""
 from __future__ import annotations
 
 import asyncio
+import collections
 import datetime as dt
 import logging
 import random
@@ -52,6 +53,7 @@ class Engine:
         self.next_at: float | None = None
         self.current: str | None = None
         self.topic: str | None = None
+        self.visits: collections.deque = collections.deque(maxlen=300)  # [start, end, topic, persona id] of browser actions
         self.browser: Browser | ExtensionBrowser | None = None
         self.link = ExtensionLink(store, on_connect=self.poke)
         self.tracker_state: dict | None = None
@@ -251,6 +253,9 @@ class Engine:
     async def _act(self, module) -> None:
         self.state, self.current = "acting", module.name
         browses = module.name in BROWSER_MODULES
+        if browses:
+            visit = [time.time(), None, self.topic, (self.store.active_persona() or {}).get("id")]
+            self.visits.append(visit)
         try:
             if browses:
                 if isinstance(self.browser, ExtensionBrowser) != self.uses_firefox():
@@ -279,6 +284,15 @@ class Engine:
         self.store.log(module.action_type, self.topic, result["detail"], bool(result["success"]), meta)
         print(f"STAT: action {module.name} {'ok' if result['success'] else 'fail'}", flush=True)
         self.current = None
+        if browses:
+            visit[1] = time.time()
+
+    def visit_at(self, at: float) -> tuple[str | None, str | None]:
+        """Topic and persona of the decoy visit under way at that moment (the fork's clock may be a little off)."""
+        for start, end, topic, persona in reversed(self.visits):
+            if start - 3 <= at <= (end or at) + 3:
+                return topic, persona
+        return None, None
 
     async def _reset_browser(self) -> None:
         if self.browser:

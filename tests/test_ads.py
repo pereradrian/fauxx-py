@@ -1,4 +1,5 @@
 """The ads reported by the AdNauseam fork: its key, what is stored, how ads are classified and counted."""
+import sqlite3
 import time
 import zipfile
 
@@ -6,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fauxx_py import ads
+from fauxx_py.store import Store
 from fauxx_py.web import create_app
 
 NOW = time.time()
@@ -106,3 +108,30 @@ def test_the_installed_fork_is_noticed(client, app):
     assert not fork()["installed"]
     client.delete("/api/ads/pairing")
     assert not fork()["paired"]
+
+
+def test_decoy_ads_are_a_series_of_their_own(client, app):
+    engine = app.state.engine
+    engine.store.activate_persona({"id": "p1", "interests": ["TRAVEL"], "created_at": NOW})
+    engine.visits.append([NOW - 5, NOW + 5, "COOKING", "p1"])
+    key = auth(client.post("/api/ads/pairing").json()["key"])
+    pets = {"title": "Pienso para perros adultos -20%"}
+    client.post("/api/extension/ads", headers=key, json={"ads": [ad(1), ad(2, **pets), ad(3, decoy=True), ad(4, decoy=True, **pets),
+                                                                 ad(5, decoy=True, found=(NOW - 900) * 1000)]})
+    mine, decoys = (client.get(f"/api/ads/stats?series={s}").json() for s in ("user", "decoys"))
+    assert (mine["total"], decoys["total"], mine["fit"]) == (2, 3, None)
+    # the one seen outside any known visit has no page topic, so it says nothing about the persona
+    assert decoys["fit"] == {"elsewhere": 2, "matched": 1, "own_share": 0.5, "enough": False}
+    rows = {r["id"][-1]: r["page_topic"] for r in client.get("/api/ads?series=decoys").json()}
+    assert rows == {"3": "COOKING", "4": "COOKING", "5": None}
+
+
+def test_the_first_ads_table_is_upgraded(tmp_path):
+    old = sqlite3.connect(tmp_path / "old.db")
+    old.execute("CREATE TABLE ads (id TEXT PRIMARY KEY, at REAL NOT NULL, kind TEXT, advertiser TEXT, network TEXT, title TEXT, "
+                "text TEXT, path TEXT, site TEXT, clicked INTEGER NOT NULL, category TEXT)")
+    old.execute("INSERT INTO ads(id,at,clicked) VALUES('x',1,0)")
+    old.commit()
+    old.close()
+    for _ in range(2):
+        assert [r["series"] for r in Store(tmp_path / "old.db").ads()] == ["user"]

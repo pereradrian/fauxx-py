@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format follows
 
 - **Ads you get** page: statistics of the ads you are shown, reported by a fork of AdNauseam with its own pairing key.
   Monitoring only; the decoys do not use it.
+- **Ads the decoys get** page: the ads seen on decoy pages, kept apart, and how many fit the persona.
 - Firefox extension, downloadable from the dashboard: the decoy pages can load in your own Firefox, in a hidden tab of a
   separate container. New setting `browser` (built-in by default); the log records which one was used.
 - Ported more of Fauxx: custom interests, your own searches and sites, custom DNS (DNS-over-HTTPS or plain, through a

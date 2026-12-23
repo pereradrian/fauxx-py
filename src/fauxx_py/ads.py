@@ -1,6 +1,7 @@
 """What advertising shows the user: ads reported by the AdNauseam fork, kept for statistics (ours, not a Fauxx port).
 
-Monitoring only: nothing here changes the decoys. The fork leaves private windows, decoy tabs and page addresses out; a page
+Monitoring only: nothing here changes the decoys. Two series, never mixed: the user's own ads, and the ads the decoys were
+shown, which tell whether advertisers believe the persona. The fork leaves private windows and page addresses out; a page
 is known only by a salted hash of its domain, enough to count on how many different sites an advertiser appears.
 
 - Category: the crawl lists when they agree (80%) on the advertiser's domain, otherwise naive Bayes over the English and
@@ -33,7 +34,7 @@ QUIET = 11 * 60  # two missed calls of the fork: Firefox is closed
 WORD = re.compile(r"[^\W\d_]{3,}")
 HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?")
 # Address of the ad server, when that is all we have: the network is known, the advertiser is not.
-NETWORKS = {"doubleclick.net": "Google", "googleadservices.com": "Google", "googlesyndication.com": "Google",
+NETWORKS = {"tradedoubler.com": "Tradedoubler", "awin1.com": "Awin", "doubleclick.net": "Google", "googleadservices.com": "Google", "googlesyndication.com": "Google",
             "google.com": "Google", "bing.com": "Microsoft", "adnxs.com": "Microsoft Xandr", "facebook.com": "Meta",
             "criteo.com": "Criteo", "criteo.net": "Criteo", "taboola.com": "Taboola", "outbrain.com": "Outbrain",
             "amazon-adsystem.com": "Amazon", "smartadserver.com": "Equativ", "teads.tv": "Teads", "teads.com": "Teads",
@@ -123,7 +124,8 @@ def clean(raw: dict, now: float) -> dict | None:
     category = classify(advertiser or "", " ".join([text["title"], text["text"], re.sub(r"[-_/+.]+", " ", unquote(text["path"]))]))
     return {"id": raw["id"], "at": at, "kind": "text" if raw.get("kind") == "text" else "img", "advertiser": advertiser,
             "network": network, "title": text["title"], "text": text["text"], "path": text["path"],
-            "site": site if re.fullmatch(r"[0-9a-f]{12}", site) else None, "clicked": bool(raw.get("clicked")), "category": category}
+            "site": site if re.fullmatch(r"[0-9a-f]{12}", site) else None, "clicked": bool(raw.get("clicked")), "category": category,
+            "series": "decoys" if raw.get("decoy") is True else "user", "page_topic": None, "persona": None}
 
 
 def shares(counts: dict[str, int]) -> dict[str, float]:
@@ -131,9 +133,19 @@ def shares(counts: dict[str, int]) -> dict[str, float]:
     return {c: n / total for c, n in counts.items()} if total else {}
 
 
-def stats(store, days: int, now: float | None = None) -> dict:
+def persona_fit(store, rows: list[dict], own: dict[str, float]) -> dict:
+    """Do advertisers believe the persona? Among the decoys' ads that are not about their page's topic, how many are about the
+    persona's interests, next to how common those same interests are in the user's own ads."""
+    interests = {p["id"]: set(p["interests"]) for p in store.recent_personas(1000)}
+    away = [r for r in rows if r["category"] and r["page_topic"] and r["category"] != r["page_topic"] and r["persona"] in interests]
+    expected = [sum(own.get(c, 0) for c in interests[r["persona"]]) for r in away]
+    return {"elsewhere": len(away), "matched": sum(r["category"] in interests[r["persona"]] for r in away),
+            "own_share": sum(expected) / len(expected) if expected and own else None, "enough": len(away) >= MIN_SAMPLE}
+
+
+def stats(store, days: int, now: float | None = None, series: str = "user") -> dict:
     now = now or time.time()
-    rows = store.ads(now - days * 86400)
+    rows = store.ads(now - days * 86400, series=series)
     by_category = collections.Counter(r["category"] for r in rows if r["category"])
     advertisers: dict[str, dict] = {}
     for r in rows:
@@ -147,7 +159,11 @@ def stats(store, days: int, now: float | None = None) -> dict:
     top.sort(key=lambda a: (-a["sites"], -a["count"], a["advertiser"]))
     per_day = collections.Counter(time.strftime("%Y-%m-%d", time.localtime(r["at"])) for r in rows)
     decoys = {c: n for c, n in store.decoy_categories(now - days * 86400).items() if c in CATEGORIES}
-    return {"days": days, "total": len(rows), "clicked": sum(r["clicked"] for r in rows), "classified": sum(by_category.values()),
+    fit = None
+    if series == "decoys":
+        mine = collections.Counter(r["category"] for r in store.ads(now - days * 86400) if r["category"])
+        fit = persona_fit(store, rows, shares(mine))
+    return {"days": days, "fit": fit, "total": len(rows), "clicked": sum(r["clicked"] for r in rows), "classified": sum(by_category.values()),
             "enough": sum(by_category.values()) >= MIN_SAMPLE, "advertisers": len(advertisers),
             "retargeted": sum(a["sites"] >= RETARGETED for a in top), "top": top[:20],
             "networks": collections.Counter(r["network"] or "?" for r in rows).most_common(8),
