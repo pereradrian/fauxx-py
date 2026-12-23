@@ -1,5 +1,6 @@
 """The ads reported by the AdNauseam fork: its key, what is stored, how ads are classified and counted."""
 import time
+import zipfile
 
 import pytest
 from fastapi.testclient import TestClient
@@ -82,6 +83,26 @@ def test_statistics(app):
 
 
 def test_download_only_when_the_file_is_there(client, tmp_path):
-    assert client.get("/api/ads/extension.xpi").status_code == 404 and not client.get("/api/status").json()["fork_download"]
-    (tmp_path / "adnauseam-fauxx.xpi").write_bytes(b"x")
-    assert client.get("/api/ads/extension.xpi").content == b"x" and client.get("/api/status").json()["fork_download"]
+    assert client.get("/api/ads/extension.xpi").status_code == 404 and client.get("/api/status").json()["fork"]["latest"] is None
+    with zipfile.ZipFile(tmp_path / "adnauseam-fauxx.xpi", "w") as package:
+        package.writestr("manifest.json", '{"version": "3.29.6.1"}')
+    assert client.get("/api/ads/extension.xpi").status_code == 200
+    assert client.get("/api/status").json()["fork"]["latest"] == "3.29.6.1"
+
+
+def test_the_installed_fork_is_noticed(client, app):
+    fork = lambda: {k: v for k, v in client.get("/api/status").json()["fork"].items() if k in ("paired", "installed", "connected", "version")}
+    pair = lambda: auth(client.post("/api/ads/pairing").json()["key"])
+    call = lambda key, **body: client.post("/api/extension/ads", json={"ads": []} | body, headers=key)
+    key = pair()
+    assert fork() == {"paired": True, "installed": False, "connected": False, "version": None}
+    call(key, version="3.29.6.1")
+    assert fork() == {"paired": True, "installed": True, "connected": True, "version": "3.29.6.1"}
+    app.state.engine.store.set("ads_seen", time.time() - ads.QUIET - 1)
+    assert fork()["installed"] and not fork()["connected"]
+    call(key, version="<b>")
+    assert fork()["version"] is None
+    pair()  # a new code: whatever is installed has not used it yet
+    assert not fork()["installed"]
+    client.delete("/api/ads/pairing")
+    assert not fork()["paired"]

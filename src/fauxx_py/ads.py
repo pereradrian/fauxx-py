@@ -12,10 +12,13 @@ from __future__ import annotations
 
 import collections
 import functools
+import json
 import math
 import re
 import time
 import unicodedata
+import zipfile
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from . import assets
@@ -26,6 +29,7 @@ SAME_DOMAIN = 0.8
 RETARGETED = 3
 MIN_SAMPLE = 30
 MAX_BATCH = 200
+QUIET = 11 * 60  # two missed calls of the fork: Firefox is closed
 WORD = re.compile(r"[^\W\d_]{3,}")
 HOST = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?")
 # Address of the ad server, when that is all we have: the network is known, the advertiser is not.
@@ -34,6 +38,20 @@ NETWORKS = {"doubleclick.net": "Google", "googleadservices.com": "Google", "goog
             "criteo.com": "Criteo", "criteo.net": "Criteo", "taboola.com": "Taboola", "outbrain.com": "Outbrain",
             "amazon-adsystem.com": "Amazon", "smartadserver.com": "Equativ", "teads.tv": "Teads", "teads.com": "Teads",
             "adform.net": "Adform", "yahoo.com": "Yahoo", "duckduckgo.com": "DuckDuckGo", "adsrvr.org": "The Trade Desk"}
+
+
+def fork_version(path: Path) -> str | None:
+    """Version of the fork offered for download; None when there is no usable file."""
+    try:
+        return _version_in(path, path.stat().st_mtime_ns)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return None
+
+
+@functools.lru_cache(maxsize=1)
+def _version_in(path: Path, modified: int) -> str:
+    with zipfile.ZipFile(path) as package:
+        return str(json.loads(package.read("manifest.json"))["version"])
 
 
 def words(text: str) -> set[str]:

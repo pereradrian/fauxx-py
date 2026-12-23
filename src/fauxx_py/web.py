@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import datetime as dt
+import re
 import time
 from pathlib import Path
 
@@ -84,6 +85,12 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     fork_file = data_dir / "adnauseam-fauxx.xpi"  # too big and under another license to ship here: the owner drops it in
 
+    def fork_status(now: float) -> dict:
+        """The fork calls every 5 minutes while Firefox is open, so a call after pairing means it is installed."""
+        paired, seen = bool(store.get("ads_key")), store.get("ads_seen")
+        return {"paired": paired, "installed": bool(paired and seen), "connected": bool(paired and seen and now - seen < ads.QUIET),
+                "seen": seen, "version": store.get("ads_version"), "latest": ads.fork_version(fork_file)}
+
     @app.get("/api/status")
     def status():
         now = time.time()
@@ -94,7 +101,7 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
                 "imported": store.imported(), "hour": store.summary(now - 3600), "today": store.summary(midnight),
                 "week": store.count_since(now - 7 * 86400),
                 "weights": dict(sorted(weights.items(), key=lambda kv: -kv[1])), "baseline": base,
-                "fork_download": fork_file.is_file()}
+                "fork": fork_status(now)}
 
     def engine_baseline() -> dict:
         from . import targeting
@@ -330,6 +337,8 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         now = time.time()
         good = await asyncio.to_thread(lambda: [ad for ad in (ads.clean(raw, now) for raw in batch) if ad])
         store.add_ads(good)
+        version = str(body.get("version") or "")
+        store.set("ads_version", version if re.fullmatch(r"[0-9.]{1,20}", version) else None)
         store.set("ads_seen", now)
         return {"stored": len(good)}
 
@@ -339,10 +348,11 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     @app.get("/api/ads/stats")
     def ad_stats(days: int = 30):
-        return ads.stats(store, max(1, min(days, 365))) | {"paired": bool(store.get("ads_key")), "seen": store.get("ads_seen")}
+        return ads.stats(store, max(1, min(days, 365)))
 
     @app.post("/api/ads/pairing")
     def pair_ads():
+        store.set("ads_seen", None)  # not installed until it calls with the new key
         return {"key": extension_link.new_key(store, "ads_key", "ads-")}
 
     @app.delete("/api/ads/pairing")

@@ -15,6 +15,10 @@ All notable changes to this project are documented here. The format follows
 - Windows opened by decoy pages are closed after each action; they used to pile up and fill the memory.
 - An action that hits its timeout now restarts the browser, and the browser library's abandoned tasks from it are no longer printed as `Future exception was never retrieved`.
 
+### Changed
+
+- Fewer pages: Ads you get is a tab of the Dashboard; Targeting and Modules are tabs of Settings.
+
 ### Added
 
 - **Ads you get** page: statistics of the ads you are shown, reported by a fork of AdNauseam with its own pairing key.

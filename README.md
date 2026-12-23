@@ -45,12 +45,18 @@ weekdays or weekends), and sessions of short bursts on one topic separated by br
 
 ## The dashboard
 
-Six pages in English, Spanish, French or Russian (it follows your browser, or you pick one), with a light/dark theme:
-Dashboard (live counters, persona, held-back engines, profile drift, poisoned-vs-control, category weights), Targeting
-(layers, profile, custom interests, imports, your searches and sites), Modules (modules and search engines; at least 2
-engines stay on), Log (filters; export to a file, the clipboard or a pre-filled GitHub issue, with search queries and
-personal data scrubbed), Settings (intensity, active hours, noise language, image loading, log retention, custom DNS,
-clear all data) and About & FAQ. A first-run screen asks for consent and offers the profile. The dashboard warns when
+Four pages in English, Spanish, French or Russian (it follows your browser, or you pick one), with a light/dark theme:
+
+- **Dashboard**, with two tabs: Decoys (live counters, persona, held-back engines, profile drift, poisoned-vs-control,
+  category weights) and [Ads you get](#what-advertisers-show-you).
+- **Log**: filters; export to a file, the clipboard or a pre-filled GitHub issue, with search queries and personal data
+  scrubbed.
+- **Settings**, with three tabs: General (intensity, active hours, noise language, image loading, log retention, custom
+  DNS, clear all data), Targeting (layers, profile, custom interests, imports, your searches and sites) and Modules
+  (modules, decoy browser and search engines; at least 2 engines stay on).
+- **About & FAQ**.
+
+A first-run screen asks for consent and offers the profile. The dashboard warns when
 trackers look blocked at the DNS level: a Pi-hole or a filtering router makes the decoys useless.
 
 **Your own Firefox as the decoy browser** (optional): see [below](#firefox-extension).
@@ -130,7 +136,7 @@ no token set, publish it through a proxy that adds the header, or run it without
 ## Firefox extension
 
 By default the decoy pages load in Playwright's Chromium on the server. With the extension they load in your own Firefox
-instead: Dashboard > Modules > Decoy browser > **Download the Firefox extension**, install the file, press **Create a
+instead: Settings > Modules > Decoy browser > **Download the Firefox extension**, install the file, press **Create a
 pairing code** and paste the code in the extension's popup.
 
 - The server still decides everything: topics, pacing, safety lists and backoff. The extension loads the page it is told
@@ -165,6 +171,8 @@ The ads you get hint at the profile advertisers have of you. A fork of [AdNausea
   on Fauxx's own queries, held out, about 4 in 5 get a topic and 84% of those are right. Real ads may do worse.
 - Many ads follow the topic of the page, not the reader. An advertiser seen on 3 or more sites says more about you.
 - Clicking ads is AdNauseam's own feature, with its own switch, in your browser. fauxx-py itself never clicks an ad.
+- The fork calls the server every 5 minutes with its version, so the dashboard shows whether it is installed, connected and
+  up to date.
 - Ads are kept for a year. To offer the fork for download in the dashboard, put its file in the data folder as
   `adnauseam-fauxx.xpi`.
 
