@@ -45,7 +45,7 @@ def test_each_extension_has_its_own_key(client, app):
 def test_reported_ads_are_stored_once_and_cleared(client, app):
     key = client.post("/api/ads/pairing").json()["key"]
     send = lambda *batch: client.post("/api/extension/ads", json={"ads": list(batch)}, headers=auth(key))
-    assert send(ad(1), ad(2), {"id": "x"}, "junk", ad(3, host="<b>")).json() == {"stored": 2}
+    assert send(ad(1), ad(2, title="Pienso"), {"id": "x"}, "junk", ad(3, host="<b>")).json() == {"stored": 2}
     send(ad(1, clicked=True))
     rows = {r["id"][-1]: r for r in client.get("/api/ads").json()}
     assert len(rows) == 2 and rows["1"]["clicked"] and not rows["2"]["clicked"]
@@ -138,3 +138,15 @@ def test_the_first_ads_table_is_upgraded(tmp_path):
     old.close()
     for _ in range(2):
         assert [r["series"] for r in Store(tmp_path / "old.db").ads()] == ["user"]
+
+
+def test_the_same_ad_under_another_id_is_not_counted_twice(client, app, tmp_path):
+    key = auth(client.post("/api/ads/pairing").json()["key"])
+    send = lambda *batch: client.post("/api/extension/ads", json={"ads": list(batch)}, headers=key)
+    send(ad(1), ad(2, title="Pienso para perros"), ad(3, decoy=True), ad(4, decoy=True))
+    send(ad(5, site="b" * 12), ad(6, title="Pienso para perros"))  # a new installation with the same collection
+    store = app.state.engine.store
+    assert {r["id"][-1] for r in store.ads()} == {"5", "6"} and len(store.ads(series="decoys")) == 2
+    store.db.execute("INSERT INTO ads SELECT 'copy',at,kind,advertiser,network,title,text,path,site,clicked,category,series,page_topic,"
+                     "persona FROM ads WHERE id LIKE '%5'")
+    assert len(store.ads()) == 3 and len(Store(store.path if hasattr(store, "path") else tmp_path / "fauxx.db").ads()) == 2

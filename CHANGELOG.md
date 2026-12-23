@@ -24,6 +24,7 @@ All notable changes to this project are documented here. The format follows
 - **Ads you get** page: statistics of the ads you are shown, reported by a fork of AdNauseam with its own pairing key.
   Monitoring only; the decoys do not use it.
 - Several Firefoxes can be paired with one server; the dashboard knows whether the one it is open in is.
+- Fixed: pairing the AdNauseam fork again, or moving to it from AdNauseam, stored every ad a second time. Copies already stored are removed.
 - Fixed: ad blockers hid the AdNauseam box, its pairing code and the advertisers table, because of their names.
 - **Ads the decoys get** page: the ads seen on decoy pages, kept apart, and how many fit the persona.
 - Firefox extension, downloadable from the dashboard: the decoy pages can load in your own Firefox, in a hidden tab of a

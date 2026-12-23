@@ -80,6 +80,9 @@ class Store:
         for column in ("series TEXT NOT NULL DEFAULT 'user'", "page_topic TEXT", "persona TEXT"):
             if column.split()[0] not in have:  # the first version of the table knew only the user's ads
                 self.db.execute(f"ALTER TABLE ads ADD COLUMN {column}")
+        # until 2026-12-23 pairing again stored every ad a second time
+        self.db.execute("DELETE FROM ads WHERE series='user' AND rowid NOT IN (SELECT MAX(rowid) FROM ads WHERE series='user' "
+                        "GROUP BY at,kind,advertiser,path,title,text)")
 
     def _read(self, sql: str, args=()) -> list[tuple]:
         """Every read goes through the lock: requests run in several threads on this one connection, and two running the
@@ -175,8 +178,13 @@ class Store:
                  "series", "page_topic", "persona")
 
     def add_ads(self, ads: list[dict]) -> None:
-        """A repeated id replaces the ad: the fork reports it again once it knows where the click ends."""
+        """A repeated id replaces the ad: the fork reports it again once it knows where the click ends. So does the same ad under
+        another id: a new installation, or a backup restored in it, sends its whole collection again."""
         with self.lock:
+            self.db.executemany("DELETE FROM ads WHERE series='user' AND at=? AND kind IS ? AND advertiser IS ? AND path IS ? "
+                                "AND title IS ? AND text IS ? AND id<>?",
+                                [tuple(ad[f] for f in ("at", "kind", "advertiser", "path", "title", "text", "id"))
+                                 for ad in ads if ad["series"] == "user"])
             self.db.executemany(f"INSERT OR REPLACE INTO ads({','.join(self.AD_FIELDS)}) VALUES({','.join('?' * len(self.AD_FIELDS))})",
                                 [tuple(ad[f] for f in self.AD_FIELDS) for ad in ads])
 
