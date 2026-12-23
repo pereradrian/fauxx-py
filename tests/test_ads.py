@@ -39,7 +39,7 @@ def test_each_extension_has_its_own_key(client, app):
     assert report(ads_key) == 200 and report(decoy_key) == 401 and report("") == 401
     assert check(ads_key) == 401 and check(decoy_key) != 401
     client.delete("/api/ads/pairing")
-    assert report(ads_key) == 401 and app.state.engine.link.accepts(f"Bearer {decoy_key}")
+    assert report(ads_key) == 401 and app.state.engine.link.pairings.find(f"Bearer {decoy_key}")
 
 
 def test_reported_ads_are_stored_once_and_cleared(client, app):
@@ -92,22 +92,25 @@ def test_download_only_when_the_file_is_there(client, tmp_path):
     assert client.get("/api/status").json()["fork"]["latest"] == "3.29.6.1"
 
 
-def test_the_installed_fork_is_noticed(client, app):
-    fork = lambda: {k: v for k, v in client.get("/api/status").json()["fork"].items() if k in ("paired", "installed", "connected", "version")}
+def test_installed_forks_are_noticed(client, app):
+    fork = lambda: client.get("/api/status").json()["fork"]
+    flags = lambda: [fork()[k] for k in ("paired", "installed", "connected")]
     pair = lambda: auth(client.post("/api/ads/pairing").json()["key"])
-    call = lambda key, **body: client.post("/api/extension/ads", json={"ads": []} | body, headers=key)
-    key = pair()
-    assert fork() == {"paired": True, "installed": False, "connected": False, "version": None}
-    call(key, version="3.29.6.1")
-    assert fork() == {"paired": True, "installed": True, "connected": True, "version": "3.29.6.1"}
-    app.state.engine.store.set("ads_seen", time.time() - ads.QUIET - 1)
-    assert fork()["installed"] and not fork()["connected"]
-    call(key, version="<b>")
-    assert fork()["version"] is None
-    pair()  # a new code: whatever is installed has not used it yet
-    assert not fork()["installed"]
+    call = lambda key, **body: client.post("/api/extension/ads", json={"ads": []} | body, headers=key).status_code
+    first = pair()
+    assert flags() == [True, False, False]
+    call(first, version="3.29.6.1")
+    assert flags() == [True, True, True] and fork()["firefoxes"][0]["version"] == "3.29.6.1"
+    second = pair()  # another Firefox: the first one goes on
+    assert call(first, version="<b>") == call(second, version="3.29.6.4") == 200
+    assert [f["version"] for f in fork()["firefoxes"]] == [None, "3.29.6.4"]
+    client.delete(f"/api/ads/pairing?id={fork()['firefoxes'][0]['id']}")
+    assert call(first) == 401 and call(second) == 200
+    store = app.state.engine.store
+    store.set("ad_forks", [f | {"seen": time.time() - ads.QUIET - 1} for f in store.get("ad_forks")])
+    assert flags() == [True, True, False]
     client.delete("/api/ads/pairing")
-    assert not fork()["paired"]
+    assert flags() == [False, False, False]
 
 
 def test_decoy_ads_are_a_series_of_their_own(client, app):

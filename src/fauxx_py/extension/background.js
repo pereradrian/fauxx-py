@@ -1,6 +1,7 @@
 // fauxx-py decoys: loads the pages your own fauxx-py server asks for, in a hidden tab of a container of its own.
 // The server decides everything (topics, pacing, safety lists, backoff). This side never reads your other tabs, never
-// changes how Firefox presents itself, and never answers a captcha.
+// changes how Firefox presents itself, and never answers a captcha. The one page it writes on is your fauxx-py dashboard,
+// to say that it is installed.
 "use strict";
 
 const NAV_TIMEOUT_MS = 30000, POLL_TIMEOUT_MS = 30000, CHECK_TIMEOUT_MS = 5000, ORPHAN_MS = 120000, MAX_LINKS = 60;
@@ -34,6 +35,32 @@ async function call(path, body, timeout) {
   }
 }
 
+// telling the dashboard ----------------------------------------------------------------------------------------------
+// Only the paired server's own page is told; before pairing, a fauxx-py page on a local address. No other site can know.
+const LOCAL = /^(localhost|127\.[\d.]+|\[::1\]|10\.[\d.]+|192\.168\.[\d.]+|172\.(1[6-9]|2\d|3[01])\.[\d.]+|[\w-]+\.local)$/;
+
+async function pairingId() {   // the server names a pairing the same way (pairings.py)
+  if (!config.key || state === "refused") return "";
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(config.key));
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+}
+
+async function announce(tabId, address) {
+  let url;
+  try { url = new URL(address); } catch (e) { return; }
+  if (decoy && decoy.id === tabId) return;
+  if (!/^https?:$/.test(url.protocol) || (config.server ? url.origin !== config.server : !LOCAL.test(url.hostname))) return;
+  const mark = JSON.stringify({ version: browser.runtime.getManifest().version, id: await pairingId() });
+  await browser.tabs.executeScript(tabId, { runAt: "document_end", code: `if (document.querySelector('meta[name="fauxx-py"]'))
+    document.documentElement.dataset.fauxxDecoys = ${JSON.stringify(mark)}; 0` }).catch(() => {});
+}
+
+async function announceAll() {
+  for (const tab of await browser.tabs.query({ url: ["http://*/*", "https://*/*"] })) announce(tab.id, tab.url);
+}
+
+browser.webNavigation.onDOMContentLoaded.addListener((d) => { if (d.frameId === 0) announce(d.tabId, d.url); });
+
 async function loop() {
   let wait = 2000;
   for (;;) {
@@ -54,7 +81,7 @@ async function loop() {
       await call("result", { id: command.id, result }, CHECK_TIMEOUT_MS * 2);
     } catch (error) {
       if (key !== config.key) continue;
-      if (error.status === 401) { state = "refused"; continue; }
+      if (error.status === 401) { state = "refused"; announceAll(); continue; }
       state = error.status === 409 ? "busy_elsewhere" : "retrying";
       await sleep(wait);
       wait = Math.min(wait * 2, 60000);
@@ -268,11 +295,13 @@ browser.runtime.onMessage.addListener(async (message) => {
     const code = parseCode(message.code);
     if (!code) return { error: "bad_code" };
     await save({ ...code, client: crypto.randomUUID(), paused: false });
-    state = "retrying"; problem = ""; wake();
+    state = "retrying"; problem = ""; wake(); announceAll();
   } else if (message.type === "pause") {
     await save({ paused: message.on }); wake();
   } else if (message.type === "forget") {
-    await save({ server: "", key: "" });
+    await save({ key: "" });
+    await announceAll();   // while the server is still known
+    await save({ server: "" });
     state = "off"; wake();
     await dropContainer();
   }
@@ -285,5 +314,6 @@ browser.runtime.onMessage.addListener(async (message) => {
     const left = await browser.tabs.query({ cookieStoreId: config.container }).catch(() => []);
     await browser.tabs.remove(left.map((t) => t.id)).catch(() => {});
   }
+  announceAll();
   loop();
 })();

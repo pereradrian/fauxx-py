@@ -1,7 +1,10 @@
 import asyncio
+import hashlib
 import io
 import json
+import re
 import zipfile
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +12,7 @@ from fastapi.testclient import TestClient
 from fauxx_py import extension_link, gateway_signin
 from fauxx_py.engine import Engine
 from fauxx_py.extension_link import ExtensionBrowser, ExtensionLink, LinkLost, OtherFirefox
+from fauxx_py.pairings import Pairings
 from fauxx_py.store import Store
 from fauxx_py.web import create_app
 
@@ -28,18 +32,18 @@ def client(tmp_path, monkeypatch):
 class FakeFirefox:
     """Answers commands as the extension does; `reply(command)` returns the result, or None to stay silent."""
 
-    def __init__(self, link, reply):
-        self.link, self.reply, self.seen = link, reply, []
+    def __init__(self, link, reply, id_="fox1"):
+        self.link, self.reply, self.id, self.seen = link, reply, id_, []
 
     async def run(self):
         while True:
-            self.link.touch(ME, "0.1.0")
-            command = await self.link.next_command()
+            self.link.touch(self.id, ME, "0.1.0")
+            command = await self.link.next_command(self.id)
             if command:
                 self.seen.append(command)
                 answer = self.reply(command)
                 if answer is not None:
-                    self.link.result(command["id"], answer)
+                    self.link.result(self.id, command["id"], answer)
 
 
 def with_firefox(tmp_path, reply, scenario):
@@ -84,8 +88,8 @@ def test_extension_routes_need_the_pairing_key(client):
     assert s["settings"]["browser"] == "firefox" and s["engine"]["firefox"]["connected"] and key not in json.dumps(s)
     check = lambda url: client.post("/api/extension/check", json=dict(body, url=url), headers=auth).json()["blocked"]  # noqa: E731
     assert check("http://192.168.1.1/") and check("javascript:1") and check("") and not check("https://example.org/")
-    client.post("/api/firefox/pairing", headers=GATEWAY)  # a new code replaces the old one
-    assert client.post("/api/extension/next", json=body, headers=auth).status_code == 401
+    client.post("/api/firefox/pairing", headers=GATEWAY)  # a second Firefox does not cut off the first
+    assert client.post("/api/extension/next", json=body, headers=auth).status_code == 200
     client.delete("/api/firefox/pairing", headers=GATEWAY)
     s = client.get("/api/status", headers=GATEWAY).json()
     assert s["settings"]["browser"] == "builtin" and not s["engine"]["firefox"]["paired"]
@@ -140,7 +144,7 @@ def test_browser_modules_wait_for_firefox(tmp_path):
     engine = Engine(Store(tmp_path / "f.db"), tmp_path, seed=1)
     engine.store.set("browser", "firefox")
     assert {engine._choose_module().name for _ in range(40)} == {"dns_noise"}
-    engine.link.touch(ME)
+    engine.link.touch("fox1", ME)
     assert {engine._choose_module().name for _ in range(80)} >= {"search", "ad_pollution"}
 
 
@@ -148,29 +152,85 @@ def test_link_client_rules(tmp_path):
     now = [0.0]
     connects = []
     link = ExtensionLink(Store(tmp_path / "f.db"), on_connect=lambda: connects.append(1), clock=lambda: now[0])
-    link.touch(ME)
-    link.touch(ME)
-    with pytest.raises(OtherFirefox):
-        link.touch("other")
+    link.touch("fox1", ME)
+    link.touch("fox1", ME)
+    with pytest.raises(OtherFirefox):  # a copied profile: the same key in two Firefoxes
+        link.touch("fox1", "other")
     now[0] = extension_link.ALIVE_S + 1
     assert not link.connected()
     with pytest.raises(LinkLost):
         asyncio.run(link.ask("close"))
-    link.touch("other")  # the first one is gone
-    assert link.client == "other" and len(connects) == 2
+    link.touch("fox1", "other")  # the first one is gone
+    assert link.connected() and len(connects) == 2
 
 
 def test_a_newer_poll_replaces_a_dead_one(tmp_path):
     async def go():
         link = ExtensionLink(Store(tmp_path / "f.db"))
-        link.touch(ME)
-        dead = asyncio.create_task(link.next_command())
+        link.touch("fox1", ME)
+        dead = asyncio.create_task(link.next_command("fox1"))
         await asyncio.sleep(0.01)
-        live = asyncio.create_task(link.next_command())
+        live = asyncio.create_task(link.next_command("fox1"))
         await asyncio.sleep(0.01)
         asking = asyncio.create_task(link.ask("close"))
         command = await asyncio.wait_for(live, 1)
         assert await asyncio.wait_for(dead, 1) is None and command["type"] == "close"
-        assert link.result(command["id"], {}) and await asking == {}
-        assert not link.result(command["id"], {})
+        assert not link.result("fox2", command["id"], {})  # not its command
+        assert link.result("fox1", command["id"], {}) and await asking == {}
+        assert not link.result("fox1", command["id"], {})
     asyncio.run(go())
+
+
+def test_two_firefoxes_take_turns_only_when_one_goes_away(tmp_path):
+    now = [0.0]
+
+    async def go():
+        link = ExtensionLink(Store(tmp_path / "f.db"), clock=lambda: now[0])
+
+        async def visit(type_="goto"):
+            asking = asyncio.create_task(link.ask(type_))
+            await asyncio.sleep(0)
+            for id_, c in link.clients.items():
+                if c.queue:
+                    command = c.queue.pop(0)
+                    link.result(id_, command["id"], {})
+                    await asking
+                    return id_
+            await asking
+        link.touch("fox1", "a" * 8)
+        link.touch("fox2", "b" * 8)
+        assert [await visit(), await visit("links"), await visit()] == ["fox1"] * 3
+        now[0] = extension_link.ALIVE_S + 1
+        link.touch("fox2", "b" * 8)
+        with pytest.raises(LinkLost):  # the open tab was in the first one
+            await visit("links")
+        assert await visit() == "fox2"
+        link.touch("fox1", "a" * 8)
+        assert await visit() == "fox2"  # back, but the persona's cookies are now in the second
+    asyncio.run(go())
+
+
+def test_pairings(tmp_path):
+    store = Store(tmp_path / "f.db")
+    pairings = Pairings(store, "firefoxes")
+    pairings.adopt(hashlib.sha256(b"old").hexdigest(), 5.0, "0.1.0")  # the only key of earlier versions
+    pairings.adopt(hashlib.sha256(b"older").hexdigest(), 5.0)
+    old = pairings.find("Bearer old")
+    assert old and pairings.find("Bearer older") is None and pairings.find("old") is None and pairings.find("") is None
+    unused, second = pairings.add(), pairings.add()
+    assert pairings.find(f"Bearer {unused}") is None  # a code nobody used is replaced by the next
+    id_ = pairings.find(f"bearer {second}")
+    pairings.mark(id_, "0.2.0")
+    third = pairings.add()
+    assert [p["version"] for p in pairings.list()] == ["0.1.0", "0.2.0", None] and second not in json.dumps(store.get("firefoxes"))
+    pairings.remove(id_)
+    assert pairings.find(f"Bearer {second}") is None and pairings.find(f"Bearer {third}") and pairings.find("Bearer old") == old
+    pairings.remove()
+    assert pairings.list() == []
+
+
+def test_no_name_on_the_dashboard_looks_like_an_ad():
+    """AdNauseam's own box was once called ad-section, and every ad blocker hid it, the fork first."""
+    page = (Path(extension_link.__file__).parent / "dashboard.html").read_text(encoding="utf-8")
+    names = [n for value in re.findall(r'(?:id|class)="([^"]+)"', page) for n in value.split()]
+    assert names and not [n for n in names if re.search(r"(^|[-_])(ads?|advert|banner|sponsor\w*|promo)([-_]|$)", n, re.I)]

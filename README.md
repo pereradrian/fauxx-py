@@ -154,6 +154,10 @@ pairing code** and paste the code in the extension's popup.
   does not), and Firefox keeps third-party cookies
   separate per site, so cookie saturation reaches less there than in Chromium. Custom DNS does not apply to it.
 
+Several Firefoxes can be paired with one server, each with a code of its own. One loads the decoy pages, so that a persona's
+cookies stay together; the others stand by, and one takes over when it closes. Both extensions tell the dashboard page, and
+no other site, that they are installed, so it offers the download and the pairing code only where they are missing.
+
 Behind a proxy, let `/api/extension/*` through without the proxy's own password: the pairing key protects it.
 
 ## What advertisers show you
@@ -164,6 +168,7 @@ The ads you get hint at the profile advertisers have of you. A fork of [AdNausea
 
 - **Monitoring only**: the decoys do not use this data.
 - Download and pair it in Settings > Modules, **AdNauseam link**.
+- Several Firefoxes can report to one server, each with its own pairing code.
 - It runs next to the decoy extension, with a pairing key of its own that can only report ads. In the decoys' container
   it blocks, hides, changes and clicks nothing.
 - **Ads the decoys get** is a series of its own: the ads seen on decoy pages in your Firefox, noted without touching them.

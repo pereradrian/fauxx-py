@@ -19,6 +19,7 @@ from . import __version__, ads, assets, custompool, dns, extension_link, importe
 from .engine import Engine
 from .gateway_signin import came_through_gateway
 from .mapper import map_interest
+from .pairings import Pairings
 from .queries import CATEGORIES
 from .store import (BROWSERS, ENGINES, INTENSITIES, LOG_RETENTION_CHOICES, MIN_ACTIVE_ENGINES, MODULES, THEMES, UI_LANGUAGES,
                     Store)
@@ -59,6 +60,8 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     app = FastAPI(title="fauxx-py", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.engine, app.state.store = engine, store
+    forks = Pairings(store, "ad_forks", "ads-")  # the Firefoxes whose AdNauseam fork reports ads
+    forks.adopt(store.get("ads_key"), store.get("ads_seen"), store.get("ads_version"))
 
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):
@@ -67,7 +70,8 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         if request.url.path.startswith("/api/extension/"):
             sent = request.headers.get("authorization", "")
             ads_route = request.url.path == "/api/extension/ads"  # the AdNauseam fork has a key of its own, good only here
-            if not (extension_link.accepts(store.get("ads_key"), sent) if ads_route else engine.link.accepts(sent)):
+            request.state.pairing = (forks if ads_route else engine.link.pairings).find(sent)
+            if request.state.pairing is None:
                 return JSONResponse({"detail": "not paired"}, status_code=401)
         elif request.url.path != "/health" and not came_through_gateway(request.headers,
                                                                        request.client.host if request.client else ""):
@@ -87,9 +91,9 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     def fork_status(now: float) -> dict:
         """The fork calls every 5 minutes while Firefox is open, so a call after pairing means it is installed."""
-        paired, seen = bool(store.get("ads_key")), store.get("ads_seen")
-        return {"paired": paired, "installed": bool(paired and seen), "connected": bool(paired and seen and now - seen < ads.QUIET),
-                "seen": seen, "version": store.get("ads_version"), "latest": ads.fork_version(fork_file)}
+        firefoxes = [{**f, "connected": bool(f["seen"] and now - f["seen"] < ads.QUIET)} for f in forks.list()]
+        return {"paired": bool(firefoxes), "installed": any(f["seen"] for f in firefoxes),
+                "connected": any(f["connected"] for f in firefoxes), "latest": ads.fork_version(fork_file), "firefoxes": firefoxes}
 
     @app.get("/api/status")
     def status():
@@ -293,9 +297,10 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         return {"key": key}
 
     @app.delete("/api/firefox/pairing")
-    async def unpair_firefox():
-        engine.link.unpair()
-        store.set("browser", "builtin")
+    async def unpair_firefox(id: str | None = None):
+        engine.link.unpair(id)
+        if not engine.link.paired():
+            store.set("browser", "builtin")
         engine.poke()
         return {"ok": True}
 
@@ -305,7 +310,7 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         if not isinstance(body, dict) or not isinstance(body.get("client"), str) or not 8 <= len(body["client"]) <= 64:
             raise HTTPException(400, "bad request")
         try:
-            engine.link.touch(body["client"], str(body.get("version") or "")[:20] or None)
+            engine.link.touch(request.state.pairing, body["client"], str(body.get("version") or "")[:20] or None)
         except extension_link.OtherFirefox:
             raise HTTPException(409, "another Firefox is using this pairing") from None
         return body
@@ -313,13 +318,13 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
     @app.post("/api/extension/next")
     async def extension_next(request: Request):
         await extension_body(request)
-        return {"command": await engine.link.next_command()}
+        return {"command": await engine.link.next_command(request.state.pairing)}
 
     @app.post("/api/extension/result")
     async def extension_result(request: Request):
         body = await extension_body(request)
         value = body.get("result")
-        return {"ok": isinstance(value, dict) and engine.link.result(body.get("id"), value)}
+        return {"ok": isinstance(value, dict) and engine.link.result(request.state.pairing, body.get("id"), value)}
 
     @app.post("/api/extension/check")
     async def extension_check(request: Request):
@@ -341,8 +346,7 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
                 ad["page_topic"], ad["persona"] = engine.visit_at(ad["at"])
         store.add_ads(good)
         version = str(body.get("version") or "")
-        store.set("ads_version", version if re.fullmatch(r"[0-9.]{1,20}", version) else None)
-        store.set("ads_seen", now)
+        forks.mark(request.state.pairing, version if re.fullmatch(r"[0-9.]{1,20}", version) else None)
         return {"stored": len(good)}
 
     @app.get("/api/ads")
@@ -355,12 +359,11 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     @app.post("/api/ads/pairing")
     def pair_ads():
-        store.set("ads_seen", None)  # not installed until it calls with the new key
-        return {"key": extension_link.new_key(store, "ads_key", "ads-")}
+        return {"key": forks.add()}
 
     @app.delete("/api/ads/pairing")
-    def unpair_ads():
-        store.set("ads_key", None)
+    def unpair_ads(id: str | None = None):
+        forks.remove(id)
         return {"ok": True}
 
     @app.get("/api/ads/extension.xpi")

@@ -20,6 +20,7 @@ is **faithful to Fauxx** (same behaviour, constants and data), and it is **easy 
 | `src/fauxx_py/pacing.py`, `health.py` | when actions happen, and backoff after failures |
 | `src/fauxx_py/modules`, `browser.py` | search sessions, page visits, DNS noise, the Playwright browser |
 | `src/fauxx_py/extension_link.py`, `extension/` | the user's own Firefox as the decoy browser: server side and extension |
+| `pairings.py` | The paired Firefoxes, one key each, for both extensions. |
 | `src/fauxx_py/ads.py` | ads the user is shown, reported by the AdNauseam fork: classification and statistics, monitoring only |
 | `src/fauxx_py/engine.py`, `web.py`, `dashboard.html`, `cli.py` | the loop, the dashboard and its API, the CLI |
 
