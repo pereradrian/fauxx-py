@@ -82,6 +82,8 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
     def dashboard():
         return (Path(__file__).parent / "dashboard.html").read_text(encoding="utf-8")
 
+    fork_file = data_dir / "adnauseam-fauxx.xpi"  # too big and under another license to ship here: the owner drops it in
+
     @app.get("/api/status")
     def status():
         now = time.time()
@@ -91,7 +93,8 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         return {"version": __version__, "engine": engine.status(), "settings": store.settings(),
                 "imported": store.imported(), "hour": store.summary(now - 3600), "today": store.summary(midnight),
                 "week": store.count_since(now - 7 * 86400),
-                "weights": dict(sorted(weights.items(), key=lambda kv: -kv[1])), "baseline": base}
+                "weights": dict(sorted(weights.items(), key=lambda kv: -kv[1])), "baseline": base,
+                "fork_download": fork_file.is_file()}
 
     def engine_baseline() -> dict:
         from . import targeting
@@ -317,7 +320,6 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         return {"blocked": engine.domain_blocklist.is_url_blocked(str(body.get("url") or ""))}
 
     # the ads the user is shown, reported by the AdNauseam fork (ads.py) --------------------------------------------
-    fork_file = data_dir / "adnauseam-fauxx.xpi"  # too big and under another license to ship here: the owner drops it in
 
     @app.post("/api/extension/ads")
     async def report_ads(request: Request):
@@ -337,8 +339,7 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     @app.get("/api/ads/stats")
     def ad_stats(days: int = 30):
-        return ads.stats(store, max(1, min(days, 365))) | {"paired": bool(store.get("ads_key")), "seen": store.get("ads_seen"),
-                                                          "download": fork_file.is_file()}
+        return ads.stats(store, max(1, min(days, 365))) | {"paired": bool(store.get("ads_key")), "seen": store.get("ads_seen")}
 
     @app.post("/api/ads/pairing")
     def pair_ads():

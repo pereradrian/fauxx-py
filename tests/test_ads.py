@@ -82,6 +82,6 @@ def test_statistics(app):
 
 
 def test_download_only_when_the_file_is_there(client, tmp_path):
-    assert client.get("/api/ads/extension.xpi").status_code == 404 and not client.get("/api/ads/stats").json()["download"]
+    assert client.get("/api/ads/extension.xpi").status_code == 404 and not client.get("/api/status").json()["fork_download"]
     (tmp_path / "adnauseam-fauxx.xpi").write_bytes(b"x")
-    assert client.get("/api/ads/extension.xpi").content == b"x"
+    assert client.get("/api/ads/extension.xpi").content == b"x" and client.get("/api/status").json()["fork_download"]
