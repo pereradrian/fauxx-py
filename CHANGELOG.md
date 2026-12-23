@@ -17,6 +17,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Explanations in the dashboard are behind *i* marks; the list of what this port leaves out is in About & FAQ. A paired
+  Firefox is one line with its Unpair button at the right.
 - The dashboard is one page: your ads and the decoys' ads are compared side by side instead of on two pages. The profile
   drift and poisoned-vs-control box, the held-back list and the latest ads are gone from it.
 - Fewer pages: Targeting and Modules are tabs of Settings.

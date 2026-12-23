@@ -1,9 +1,11 @@
 import asyncio
+import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from fauxx_py import gateway_signin
+from fauxx_py import gateway_signin, web
 from fauxx_py.engine import Engine
 from fauxx_py.modules.dns_noise import DnsNoiseModule
 from fauxx_py.store import Store
@@ -147,3 +149,9 @@ def test_abandoned_browser_futures_are_not_errors():
     assert forwarded == []
     loop_error_handler(Loop(), {"message": "other", "exception": ValueError("x")})
     assert len(forwarded) == 1
+
+
+def test_every_dashboard_text_exists_in_every_language():
+    page = (Path(web.__file__).parent / "dashboard.html").read_text(encoding="utf-8")
+    keys = set(re.findall(r'data-(?:t|i)="(\w+)"', page))
+    assert len(keys) > 50 and not [k for k in keys if len(re.findall(r'(?<=[{,\n])' + k + ':"', page)) != 4]

@@ -54,7 +54,9 @@ Four pages in English, Spanish, French or Russian (it follows your browser, or y
 - **Settings**, with three tabs: General (intensity, active hours, noise language, image loading, log retention, custom
   DNS, clear all data), Targeting (layers, profile, custom interests, imports, your searches and sites) and Modules
   (modules, decoy browser and search engines; at least 2 engines stay on).
-- **About & FAQ**.
+- **About & FAQ**, with what this port leaves out.
+
+Explanations are behind the *i* marks: hover, focus or tap one. Warnings and steps to follow stay in view.
 
 A first-run screen asks for consent and offers the profile. The dashboard warns when
 trackers look blocked at the DNS level: a Pi-hole or a filtering router makes the decoys useless.
