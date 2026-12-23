@@ -401,10 +401,12 @@ function bars(entries,baseline){const max=Math.max(...entries.map(e=>e[1]),1e-9)
 const markOf=name=>{try{return JSON.parse(document.documentElement.dataset[name])}catch{return null}};
 // One box per extension: what is missing in this browser, and the Firefoxes paired with this server.
 function linkBox(p,x,name,url,download){
-  const mark=markOf(name),here=mark&&mark.id?x.firefoxes.find(f=>f.id===mark.id):null,used=x.firefoxes.filter(f=>f.seen),on=used.filter(f=>f.connected),show=(id,yes)=>$(p+id).style.display=yes?'':'none';
+  const mark=markOf(name),made=x.firefoxes.find(f=>f.id===localStorage.getItem(p+'-made'));
+  // the first fork cannot say that it is here, nor its version: then the code made in this browser tells
+  const here=mark?(mark.id&&x.firefoxes.find(f=>f.id===mark.id))||null:made&&made.seen&&!made.version?made:null,used=x.firefoxes.filter(f=>f.seen),on=used.filter(f=>f.connected),show=(id,yes)=>$(p+id).style.display=yes?'':'none';
   const old=mark?x.latest&&mark.version!==x.latest:used.some(f=>x.latest&&f.version!==x.latest);
   $(p+'-state').textContent=(here?t(here.seen?'ln_here':'ln_soon'):mark?t('ln_installed'):!used.length?t('ff_none'):on.length?t('ln_on').replace('{n}',on.length):t('ln_off'))+(old?' '+t('ff_update'):'');
-  show('-get',x.latest&&(!mark||old));$(p+'-get').firstChild.textContent=t(old?'ad_update':download);show('-install',x.latest&&(!mark||old));show('-pair',!here);if(here)show('-code-box',false);
+  show('-get',x.latest&&(!mark||old));$(p+'-get').firstChild.textContent=t(old?'ad_update':download);show('-install',x.latest&&(!mark||old));show('-pair',!here);if(here||(made&&made.seen))show('-code-box',false);
   $(p+'-list').innerHTML=used.map(f=>`<div class="row" style="margin:4px 0"><span>Firefox ${esc(f.version||'')} · ${f.connected?esc(t(!f.active&&used.some(o=>o.active)?'ln_standby':'ln_connected')):esc(t('ln_last'))+' '+fmt(f.seen)}${here===f?' · <b>'+esc(t('ln_this'))+'</b>':''}</span><button class="sec" data-unpair="${esc(f.id)}">${esc(t('ff_unpair'))}</button></div>`).join('');
   $(p+'-list').querySelectorAll('[data-unpair]').forEach(b=>b.onclick=act(async()=>{await api(`${url}?id=${b.dataset.unpair}`,{method:'DELETE'});await refresh();if(p==='ff')$('browser').value=S.settings.browser}));
   return {fine:(here?here.seen:!mark&&on.length)&&!old}}
@@ -451,11 +453,11 @@ $('save').onclick=act(async()=>{await post('/api/settings',{intensity:$('intensi
 $('savelayers').onclick=act(async()=>{await post('/api/settings',{layers:read($('layers')),adversarial:$('adversarial').checked});say(t('saved'));refresh()});
 $('savemods').onclick=act(async()=>{await post('/api/settings',{modules:read($('modlist'))});say(t('saved'));refresh()});
 $('browser').onchange=act(async()=>{await post('/api/settings',{browser:$('browser').value});say(t('saved'));refresh()});
-$('ff-pair').onclick=act(async()=>{const r=await api('/api/firefox/pairing',{method:'POST'});$('ff-code').value=`${location.origin}/#${r.key}`;$('ff-code-box').style.display='';$('browser').value='firefox';refresh()});
+$('ff-pair').onclick=act(async()=>{const r=await api('/api/firefox/pairing',{method:'POST'});localStorage.setItem('ff-made',r.id);$('ff-code').value=`${location.origin}/#${r.key}`;$('ff-code-box').style.display='';$('browser').value='firefox';refresh()});
 $('ff-copy').onclick=act(async()=>{await navigator.clipboard.writeText($('ff-code').value);say(t('copied'))});
 $('seen-goto').onclick=()=>{location.hash='modules';setTimeout(()=>$('fork-section').scrollIntoView({behavior:'smooth'}),100)};
 $('seen-days').onchange=act(loadAds);
-$('fork-pair').onclick=act(async()=>{const r=await api('/api/ads/pairing',{method:'POST'});$('fork-code').value=`${location.origin}/#${r.key}`;$('fork-code-box').style.display='';await refresh()});
+$('fork-pair').onclick=act(async()=>{const r=await api('/api/ads/pairing',{method:'POST'});localStorage.setItem('fork-made',r.id);$('fork-code').value=`${location.origin}/#${r.key}`;$('fork-code-box').style.display='';await refresh()});
 $('fork-copy').onclick=act(async()=>{await navigator.clipboard.writeText($('fork-code').value);say(t('copied'))});
 $('saveengines').onclick=act(async()=>{await post('/api/settings',{engines:read($('engines'))});say(t('saved'));refresh()});
 $('savedns').onclick=act(async()=>{await post('/api/settings',{dns:{mode:$('dns-mode').value,doh_provider:$('dns-prov').value,doh_url:$('dns-url').value,doh_ip:$('dns-ip').value,skip_cert_check:$('dns-skip').checked,plain_server:$('dns-server').value,route_noise:$('dns-noise').checked,strict:$('dns-strict').checked}});say(t('saved'));refresh()});

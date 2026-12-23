@@ -294,7 +294,7 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         key = engine.link.pair()
         store.set("browser", "firefox")
         engine.poke()
-        return {"key": key}
+        return {"key": key, "id": engine.link.pairings.find(f"Bearer {key}")}
 
     @app.delete("/api/firefox/pairing")
     async def unpair_firefox(id: str | None = None):
@@ -359,7 +359,8 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
 
     @app.post("/api/ads/pairing")
     def pair_ads():
-        return {"key": forks.add()}
+        key = forks.add()
+        return {"key": key, "id": forks.find(f"Bearer {key}")}
 
     @app.delete("/api/ads/pairing")
     def unpair_ads(id: str | None = None):
