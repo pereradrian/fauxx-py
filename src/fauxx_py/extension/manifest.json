@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "fauxx-py decoys",
+  "version": "0.1.0",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "homepage_url": "https://github.com/pereradrian/fauxx-py",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "fauxx-py@pereradrian.github.io",
+      "strict_min_version": "115.0",
+      "data_collection_permissions": { "required": ["websiteContent"] }
+    }
+  },
+  "permissions": ["contextualIdentities", "cookies", "history", "sessions", "storage", "tabHide", "tabs", "webNavigation",
+                  "webRequest", "webRequestBlocking", "<all_urls>"],
+  "background": { "scripts": ["background.js"], "persistent": true },
+  "browser_action": { "default_popup": "popup.html", "default_icon": "icon.svg", "default_title": "fauxx-py" },
+  "icons": { "48": "icon.svg", "96": "icon.svg" }
+}

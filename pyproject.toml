@@ -31,7 +31,7 @@ fauxx-py = "fauxx_py.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-fauxx_py = ["dashboard.html", "assets/*.json", "assets/*/*.json", "assets/*/*/*.json", "assets/UPSTREAM_COMMIT"]
+fauxx_py = ["dashboard.html", "extension/*", "extension/_locales/*/*.json", "assets/*.json", "assets/*/*.json", "assets/*/*/*.json", "assets/UPSTREAM_COMMIT"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

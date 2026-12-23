@@ -13,6 +13,7 @@ from . import adversarial, assets, dns, personas, targeting, trackers
 from .blocklist import DomainBlocklist, QueryBlocklist
 from .browser import Browser
 from .crawl import CrawlList
+from .extension_link import ExtensionBrowser, ExtensionLink
 from .health import Health
 from .modules import pages
 from .modules.dns_noise import DnsNoiseModule
@@ -51,7 +52,8 @@ class Engine:
         self.next_at: float | None = None
         self.current: str | None = None
         self.topic: str | None = None
-        self.browser: Browser | None = None
+        self.browser: Browser | ExtensionBrowser | None = None
+        self.link = ExtensionLink(store, on_connect=self.poke)
         self.tracker_state: dict | None = None
         self._tracker_at = 0.0
         self._locale_tag = None
@@ -193,8 +195,13 @@ class Engine:
             pass
         self.next_at = None
 
+    def uses_firefox(self) -> bool:
+        return self.store.get("browser") == "firefox"
+
     def _choose_module(self):
         enabled = [m for m, on in self.store.get("modules").items() if on and m in MODULES]
+        if self.uses_firefox() and not self.link.connected():  # never fall back to the other browser on its own
+            enabled = [m for m in enabled if m not in BROWSER_MODULES]
         ready = [self.modules[m] for m in enabled if not self.modules[m].held_back()]
         return self.rng.choice(ready) if ready else None
 
@@ -243,15 +250,22 @@ class Engine:
 
     async def _act(self, module) -> None:
         self.state, self.current = "acting", module.name
+        browses = module.name in BROWSER_MODULES
         try:
-            if module.name in BROWSER_MODULES:
-                if self.browser is None:
+            if browses:
+                if isinstance(self.browser, ExtensionBrowser) != self.uses_firefox():
+                    await self._reset_browser()
+                if self.browser is None and self.uses_firefox():
+                    self.browser = ExtensionBrowser(self.link, self.domain_blocklist)
+                elif self.browser is None:
                     self.browser = Browser(self.data_dir, self.domain_blocklist, self.locale.tag, self.locale.region,
                                            self.headless, load_images=bool(self.store.get("load_images")),
                                            proxy_port=self.proxy.port if self.proxy else None)
                 self.browser.load_images = bool(self.store.get("load_images"))
                 await self.browser.use_persona(self.persona_key("SITES").replace(":", "-"))
             result = await asyncio.wait_for(module.run(self.topic, self.rng), ACTION_TIMEOUT_S)
+            if browses:
+                await self.browser.finish()
         except asyncio.TimeoutError:
             result = {"detail": f"[{self.topic}] {module.name} timed out", "success": False}
             await self._reset_browser()  # a page stuck mid-load must not be handed to the next action
@@ -260,6 +274,8 @@ class Engine:
             result = {"detail": f"[{self.topic}] {module.name} failed: {type(e).__name__}", "success": False}
             await self._reset_browser()
         meta = dict(result.get("meta") or {}, module=module.name)
+        if browses and self.uses_firefox():
+            meta["browser"] = "firefox"
         self.store.log(module.action_type, self.topic, result["detail"], bool(result["success"]), meta)
         print(f"STAT: action {module.name} {'ok' if result['success'] else 'fail'}", flush=True)
         self.current = None
@@ -283,7 +299,7 @@ class Engine:
         return {"state": self.state, "current": self.current, "topic": self.topic, "next_at": self.next_at,
                 "rate": self.rate(), "budget": round(b.balance, 2) if b else None,
                 "capacity": b.capacity if b else None, "persona": self.persona("WEIGHTS"),
-                "holds": self.health.holds(), "locale": self.locale.tag,
+                "holds": self.health.holds(), "firefox": self.link.status(), "locale": self.locale.tag,
                 "blocklist_failed": self.query_blocklist.load_failed(self.locale.tag),
                 "drift": adversarial.drift(snaps), "control": adversarial.control_divergence(snaps),
                 "last_import_at": self.store.last_import_at(), "trackers": self.tracker_state,

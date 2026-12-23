@@ -1,0 +1,44 @@
+{
+ "description": {
+  "message": "Permite que tu propio servidor fauxx-py cargue sus páginas señuelo en este Firefox, en una pestaña oculta con cookies aparte."
+ },
+ "howto": {
+  "message": "Pega el código de emparejamiento del panel de fauxx-py (Módulos)."
+ },
+ "pair": {
+  "message": "Emparejar"
+ },
+ "forget": {
+  "message": "Desemparejar"
+ },
+ "pause": {
+  "message": "Pausar"
+ },
+ "resume": {
+  "message": "Reanudar"
+ },
+ "count": {
+  "message": "Páginas señuelo cargadas desde que se abrió Firefox: $1"
+ },
+ "bad_code": {
+  "message": "Eso no es un código de emparejamiento del panel."
+ },
+ "state_off": {
+  "message": "Sin emparejar"
+ },
+ "state_connected": {
+  "message": "Conectado"
+ },
+ "state_retrying": {
+  "message": "No se llega al servidor, reintentando"
+ },
+ "state_refused": {
+  "message": "El servidor ya no acepta este emparejamiento. Desempareja y vuelve a emparejar."
+ },
+ "state_busy_elsewhere": {
+  "message": "Otro Firefox está usando este emparejamiento"
+ },
+ "state_paused": {
+  "message": "En pausa"
+ }
+}

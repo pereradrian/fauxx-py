@@ -14,6 +14,7 @@ INTENSITIES = {"low": 12, "medium": 60, "high": 200, "max": 500}
 MODULES = ["search", "ad_pollution", "cookie_saturation", "dns_noise"]
 ENGINES = ["google", "bing", "duckduckgo", "yahoo", "yandex"]
 MIN_ACTIVE_ENGINES = 2
+BROWSERS = ["builtin", "firefox"]  # Playwright's Chromium, or the user's Firefox (extension_link.py)
 LOG_RETENTION_CHOICES = [1, 3, 7, 14, 30, 90]
 IMPORT_MAX_AGE_DAYS = 90
 THEMES = ["system", "light", "dark"]
@@ -38,6 +39,7 @@ DEFAULTS = {
     "theme": "system",
     "log_retention_days": 7,
     "load_images": True,  # Fauxx defaults to off to save phone data; a desktop has no such cap and pixel trackers need images
+    "browser": "builtin",
     "modules": {m: True for m in MODULES},
     "engines": {e: True for e in ENGINES},
     "layers": {"self_report": True, "ad_import": True, "personas": True},

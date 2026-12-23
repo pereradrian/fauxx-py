@@ -1,0 +1,44 @@
+{
+ "description": {
+  "message": "Позволяет вашему серверу fauxx-py загружать страницы-приманки в этом Firefox, в скрытой вкладке с отдельными cookie."
+ },
+ "howto": {
+  "message": "Вставьте код сопряжения из панели fauxx-py (Модули)."
+ },
+ "pair": {
+  "message": "Связать"
+ },
+ "forget": {
+  "message": "Отвязать"
+ },
+ "pause": {
+  "message": "Пауза"
+ },
+ "resume": {
+  "message": "Продолжить"
+ },
+ "count": {
+  "message": "Страниц-приманок загружено с запуска Firefox: $1"
+ },
+ "bad_code": {
+  "message": "Это не код сопряжения из панели."
+ },
+ "state_off": {
+  "message": "Не связано"
+ },
+ "state_connected": {
+  "message": "Подключено"
+ },
+ "state_retrying": {
+  "message": "Сервер недоступен, повторяем попытку"
+ },
+ "state_refused": {
+  "message": "Сервер больше не принимает это сопряжение. Отвяжите и свяжите заново."
+ },
+ "state_busy_elsewhere": {
+  "message": "Это сопряжение использует другой Firefox"
+ },
+ "state_paused": {
+  "message": "На паузе"
+ }
+}

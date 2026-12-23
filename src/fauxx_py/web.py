@@ -1,6 +1,6 @@
 """The live dashboard and its JSON API (FastAPI). The engine runs in the same event loop.
 
-Access: every route except /health answers only a request from this machine or one carrying the gateway token
+Access: every route except /health and /api/extension/* (which needs the paired extension's key) answers only a request from this machine or one carrying the gateway token
 (gateway_signin.py). Standalone it listens on 127.0.0.1 only, so the dashboard is for this computer alone.
 """
 from __future__ import annotations
@@ -12,14 +12,14 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
-from . import __version__, assets, custompool, dns, importers, logexport
+from . import __version__, assets, custompool, dns, extension_link, importers, logexport
 from .engine import Engine
 from .gateway_signin import came_through_gateway
 from .mapper import map_interest
 from .queries import CATEGORIES
-from .store import (ENGINES, INTENSITIES, LOG_RETENTION_CHOICES, MIN_ACTIVE_ENGINES, MODULES, THEMES, UI_LANGUAGES,
+from .store import (BROWSERS, ENGINES, INTENSITIES, LOG_RETENTION_CHOICES, MIN_ACTIVE_ENGINES, MODULES, THEMES, UI_LANGUAGES,
                     Store)
 
 MAX_UPLOAD = 20 * 1024 * 1024
@@ -35,7 +35,7 @@ def options() -> dict:
         regions |= {t["region"] for t in assets.localized("persona_templates", tag)}
     return {"categories": CATEGORIES, "ages": dims["age"], "professions": dims["profession"], "regions": sorted(regions),
             "genders": ["", "MALE", "FEMALE", "PREFER_NOT_TO_SAY"], "intensities": INTENSITIES, "modules": MODULES,
-            "engines": ENGINES, "min_engines": MIN_ACTIVE_ENGINES, "locales": list(assets.LOCALES), "themes": THEMES,
+            "engines": ENGINES, "browsers": BROWSERS, "min_engines": MIN_ACTIVE_ENGINES, "locales": list(assets.LOCALES), "themes": THEMES,
             "ui_languages": UI_LANGUAGES, "retention": LOG_RETENTION_CHOICES, "doh_presets": {k: v[0] for k, v in dns.PRESETS.items()},
             "dns_modes": ["system", "doh", "plain"], "log_types": ["SEARCH_QUERY", "PAGE_VISIT", "COOKIE_HARVEST",
                                                                   "DNS_LOOKUP", "PERSONA_ROTATE"]}
@@ -62,7 +62,11 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):
         # /health (status and version only) stays open: the liveness control a proxy or a neighbour container uses.
-        if request.url.path != "/health" and not came_through_gateway(request.headers,
+        # /api/extension/* is called by the extension, which has no gateway session: the pairing key protects it.
+        if request.url.path.startswith("/api/extension/"):
+            if not engine.link.accepts(request.headers.get("authorization", "")):
+                return JSONResponse({"detail": "not paired"}, status_code=401)
+        elif request.url.path != "/health" and not came_through_gateway(request.headers,
                                                                        request.client.host if request.client else ""):
             return JSONResponse({"detail": "open the dashboard on this machine, or through a proxy that sends the gateway token"},
                                 status_code=403)
@@ -141,6 +145,10 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         for key in ("load_images", "adversarial", "consented", "onboarded"):
             if key in body:
                 store.set(key, bool(body[key]))
+        if "browser" in body:
+            if body["browser"] not in BROWSERS:
+                raise HTTPException(400, "unknown browser")
+            store.set("browser", body["browser"])
         for key, names in (("modules", MODULES), ("engines", ENGINES), ("layers", ["self_report", "ad_import", "personas"])):
             if key in body:
                 current = store.get(key)
@@ -256,6 +264,55 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
         pool[kind] = [e for e in pool[kind] if e != value] if value is not None else []
         store.set("custom_pool", pool)
         return pool
+
+    # the Firefox extension: download and pairing (dashboard side) ------------------------------------------------
+    @app.get("/api/firefox/extension.xpi")
+    def firefox_extension():
+        name = f"fauxx-py-firefox-{extension_link.manifest()['version']}.xpi"
+        # an attachment of a neutral type: Firefox saves it instead of trying to install it from the page
+        return Response(extension_link.package(), media_type="application/octet-stream",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+    @app.post("/api/firefox/pairing")
+    async def pair_firefox():
+        key = engine.link.pair()
+        store.set("browser", "firefox")
+        engine.poke()
+        return {"key": key}
+
+    @app.delete("/api/firefox/pairing")
+    async def unpair_firefox():
+        engine.link.unpair()
+        store.set("browser", "builtin")
+        engine.poke()
+        return {"ok": True}
+
+    # the Firefox extension: what the paired extension itself calls (key checked in the middleware) ----------------
+    async def extension_body(request: Request) -> dict:
+        body = await request.json()
+        if not isinstance(body, dict) or not isinstance(body.get("client"), str) or not 8 <= len(body["client"]) <= 64:
+            raise HTTPException(400, "bad request")
+        try:
+            engine.link.touch(body["client"], str(body.get("version") or "")[:20] or None)
+        except extension_link.OtherFirefox:
+            raise HTTPException(409, "another Firefox is using this pairing") from None
+        return body
+
+    @app.post("/api/extension/next")
+    async def extension_next(request: Request):
+        await extension_body(request)
+        return {"command": await engine.link.next_command()}
+
+    @app.post("/api/extension/result")
+    async def extension_result(request: Request):
+        body = await extension_body(request)
+        value = body.get("result")
+        return {"ok": isinstance(value, dict) and engine.link.result(body.get("id"), value)}
+
+    @app.post("/api/extension/check")
+    async def extension_check(request: Request):
+        body = await extension_body(request)
+        return {"blocked": engine.domain_blocklist.is_url_blocked(str(body.get("url") or ""))}
 
     @app.post("/api/persona/rotate")
     def rotate():

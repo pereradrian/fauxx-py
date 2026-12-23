@@ -19,6 +19,7 @@ is **faithful to Fauxx** (same behaviour, constants and data), and it is **easy 
 | `src/fauxx_py/queries.py`, `personas.py`, `targeting.py` | what the decoys are about |
 | `src/fauxx_py/pacing.py`, `health.py` | when actions happen, and backoff after failures |
 | `src/fauxx_py/modules`, `browser.py` | search sessions, page visits, DNS noise, the Playwright browser |
+| `src/fauxx_py/extension_link.py`, `extension/` | the user's own Firefox as the decoy browser: server side and extension |
 | `src/fauxx_py/engine.py`, `web.py`, `dashboard.html`, `cli.py` | the loop, the dashboard and its API, the CLI |
 
 ```sh

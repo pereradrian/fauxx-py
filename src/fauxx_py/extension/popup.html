@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+body{font:14px system-ui,sans-serif;width:300px;margin:12px;color:#1d2330;background:#fff}
+h1{font-size:15px;margin:0 0 8px}p{margin:6px 0}.muted{color:#667085;font-size:12px}
+input{width:100%;box-sizing:border-box;padding:6px}button{margin-top:8px;padding:6px 10px}
+@media (prefers-color-scheme:dark){body{color:#e6e9f0;background:#1b1f29}.muted{color:#98a2b3}}
+</style></head><body>
+<h1>fauxx-py</h1>
+<div id="pairing" hidden><p id="howto"></p><input id="code" type="password" autocomplete="off"><button id="pair"></button><p id="error"></p></div>
+<div id="main" hidden><p id="state"></p><p class="muted" id="server"></p><p class="muted" id="count"></p><p class="muted" id="problem"></p>
+<button id="pause"></button> <button id="forget"></button></div>
+<script src="popup.js"></script></body></html>

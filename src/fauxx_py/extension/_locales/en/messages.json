@@ -1,0 +1,44 @@
+{
+ "description": {
+  "message": "Lets your own fauxx-py server load its decoy pages in this Firefox, in a hidden tab with separate cookies."
+ },
+ "howto": {
+  "message": "Paste the pairing code from the fauxx-py dashboard (Modules)."
+ },
+ "pair": {
+  "message": "Pair"
+ },
+ "forget": {
+  "message": "Unpair"
+ },
+ "pause": {
+  "message": "Pause"
+ },
+ "resume": {
+  "message": "Resume"
+ },
+ "count": {
+  "message": "Decoy pages loaded since Firefox started: $1"
+ },
+ "bad_code": {
+  "message": "That is not a pairing code from the dashboard."
+ },
+ "state_off": {
+  "message": "Not paired"
+ },
+ "state_connected": {
+  "message": "Connected"
+ },
+ "state_retrying": {
+  "message": "Cannot reach the server, trying again"
+ },
+ "state_refused": {
+  "message": "The server no longer accepts this pairing. Unpair and pair again."
+ },
+ "state_busy_elsewhere": {
+  "message": "Another Firefox is using this pairing"
+ },
+ "state_paused": {
+  "message": "Paused"
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "description": {
+  "message": "Permet à votre propre serveur fauxx-py de charger ses pages leurres dans ce Firefox, dans un onglet masqué aux cookies séparés."
+ },
+ "howto": {
+  "message": "Collez le code d'association du tableau de bord fauxx-py (Modules)."
+ },
+ "pair": {
+  "message": "Associer"
+ },
+ "forget": {
+  "message": "Dissocier"
+ },
+ "pause": {
+  "message": "Pause"
+ },
+ "resume": {
+  "message": "Reprendre"
+ },
+ "count": {
+  "message": "Pages leurres chargées depuis le démarrage de Firefox : $1"
+ },
+ "bad_code": {
+  "message": "Ce n'est pas un code d'association du tableau de bord."
+ },
+ "state_off": {
+  "message": "Non associé"
+ },
+ "state_connected": {
+  "message": "Connecté"
+ },
+ "state_retrying": {
+  "message": "Serveur injoignable, nouvel essai en cours"
+ },
+ "state_refused": {
+  "message": "Le serveur n'accepte plus cette association. Dissociez puis associez à nouveau."
+ },
+ "state_busy_elsewhere": {
+  "message": "Un autre Firefox utilise cette association"
+ },
+ "state_paused": {
+  "message": "En pause"
+ }
+}

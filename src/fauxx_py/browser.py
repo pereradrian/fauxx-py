@@ -130,6 +130,9 @@ class Browser:
         except Exception as e:  # noqa: BLE001
             return Load(False, href, None, classify(None, str(e) or "error"), self.take_hosts())
 
+    async def finish(self) -> None:
+        """After an action: nothing to do, the page stays until the next one."""
+
     async def close(self) -> None:
         if self._ctx:
             try:

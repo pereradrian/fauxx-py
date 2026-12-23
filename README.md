@@ -53,6 +53,8 @@ personal data scrubbed), Settings (intensity, active hours, noise language, imag
 clear all data) and About & FAQ. A first-run screen asks for consent and offers the profile. The dashboard warns when
 trackers look blocked at the DNS level: a Pi-hole or a filtering router makes the decoys useless.
 
+**Your own Firefox as the decoy browser** (optional): see [below](#firefox-extension).
+
 **Custom DNS** (off by default) looks up the decoy browser's sites with your own resolver (DNS-over-HTTPS with a preset
 or your URL, or a plain DNS server), for DNS noise too if you choose, with an optional "never fall back to this
 machine's DNS". The browser then goes through a small local proxy that refuses private destinations.
@@ -69,7 +71,7 @@ debt, attorneys, alcohol, tobacco, gambling, firearms, adult, dating, LGBTQ+, re
   re-checked.
 - At most one visit per domain every 5 seconds. A bot check (Google's /sorry page, a captcha, HTTP 429/403) **stops
   and backs off** (an engine: 1 h, then 6 h, 1 day, 3 days), because a captcha covers your whole home IP.
-- **One honest browser identity.** fauxx-py drives Playwright's Chromium as it is. It does not port Fauxx's fake
+- **One honest browser identity.** fauxx-py drives Playwright's Chromium, or your own Firefox, as it is. It does not port Fauxx's fake
   device identities, header randomisation or "draw pages as if on screen", and it never solves or bypasses
   captchas or other bot detection. Sites that refuse automated visitors are left alone.
 - Not ported because they are Android-only: GPS spoofing and Play Store app signals, and the phone's battery and
@@ -124,6 +126,28 @@ no token set, publish it through a proxy that adds the header, or run it without
 | `FAUXX_HOST` / `FAUXX_PORT` | `127.0.0.1` / `8765` | dashboard address |
 | `FAUXX_LOCALE` | system language | first noise language (en, es, fr, ru); changeable in the dashboard |
 | `GATEWAY_TOKEN` | empty | token a fronting proxy must send for non-local requests |
+
+## Firefox extension
+
+By default the decoy pages load in Playwright's Chromium on the server. With the extension they load in your own Firefox
+instead: Dashboard > Modules > Decoy browser > **Download the Firefox extension**, install the file, press **Create a
+pairing code** and paste the code in the extension's popup.
+
+- The server still decides everything: topics, pacing, safety lists and backoff. The extension loads the page it is told
+  to and reports the address, the HTTP status, the host names the page loaded and its links.
+- Pages load in a muted, hidden tab, in a container with its own cookies: your logins are never sent. The container and
+  its cookies are deleted when the persona rotates. The tab closes after each action, and its addresses are removed from
+  the history and from the recently closed tabs, except those you had visited yourself.
+- Firefox calls the server, never the other way round, with a key shown once and stored as a hash. Plain `http://` is
+  accepted only for this same computer.
+- Nothing about Firefox is faked and no captcha is solved: a bot check backs off as described above.
+- While Firefox is closed, searches and page visits wait and only DNS noise runs.
+- The file is **not signed by Mozilla**. Developer Edition, Nightly and ESR install it from `about:addons` once
+  `xpinstall.signatures.required` is `false`; the normal Firefox only loads it until it restarts (`about:debugging`).
+- An ad blocker in that Firefox stops the trackers the decoys are meant for, and Firefox keeps third-party cookies
+  separate per site, so cookie saturation reaches less there than in Chromium. Custom DNS does not apply to it.
+
+Behind a proxy, let `/api/extension/*` through without the proxy's own password: the pairing key protects it.
 
 ## Development
 

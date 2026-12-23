@@ -12,6 +12,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Firefox extension, downloadable from the dashboard: the decoy pages can load in your own Firefox, in a hidden tab of a
+  separate container. New setting `browser` (built-in by default); the log records which one was used.
 - Ported more of Fauxx: custom interests, your own searches and sites, custom DNS (DNS-over-HTTPS or plain, through a
   local proxy that refuses private destinations), adversarial allocation, profile drift and poisoned-vs-control
   imports, sensitive-purchase guards (four languages), persona consistency rules and staggered per-channel adoption,
