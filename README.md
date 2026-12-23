@@ -163,6 +163,7 @@ The ads you get hint at the profile advertisers have of you. A fork of [AdNausea
 **Ads you get** shows their topics next to the decoys' topics, the advertisers, the networks and the days.
 
 - **Monitoring only**: the decoys do not use this data.
+- Download and pair it in Settings > Modules, **AdNauseam link**.
 - It runs next to the decoy extension, with a pairing key of its own that can only report ads. In the decoys' container
   it blocks, hides, changes and clicks nothing.
 - **Ads the decoys get** is a series of its own: the ads seen on decoy pages in your Firefox, noted without touching them.
