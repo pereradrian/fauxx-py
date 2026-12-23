@@ -17,7 +17,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- Fewer pages: Ads you get is a tab of the Dashboard; Targeting and Modules are tabs of Settings.
+- The dashboard is one page: your ads and the decoys' ads are compared side by side instead of on two pages. The profile
+  drift and poisoned-vs-control box, the held-back list and the latest ads are gone from it.
+- Fewer pages: Targeting and Modules are tabs of Settings.
 
 ### Added
 

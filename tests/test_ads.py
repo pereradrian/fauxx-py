@@ -84,6 +84,16 @@ def test_statistics(app):
     assert ads.stats(store, 90)["total"] == 5
 
 
+def test_comparison_lists_each_advertiser_once(app):
+    store = app.state.engine.store
+    mine = [ad(n, site=f"{n:012x}", title=f"Vuelo {n}") for n in range(2)]
+    theirs = [ad(20 + n, host="other.example", decoy=True, title=f"Pienso {n}") for n in range(2)] + [ad(30, decoy=True)]
+    store.add_ads([ads.clean(a, NOW) for a in mine + theirs])
+    got = ads.compare(store, 30, NOW + 1)
+    assert (got["user"]["total"], got["decoys"]["total"]) == (2, 3)
+    assert [(a["user"], a["decoys"], a["user_sites"]) for a in got["advertisers"]] == [(2, 1, 2), (0, 2, 0)]
+
+
 def test_download_only_when_the_file_is_there(client, tmp_path):
     assert client.get("/api/ads/extension.xpi").status_code == 404 and client.get("/api/status").json()["fork"]["latest"] is None
     with zipfile.ZipFile(tmp_path / "adnauseam-fauxx.xpi", "w") as package:

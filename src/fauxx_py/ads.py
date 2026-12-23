@@ -28,6 +28,7 @@ from .queries import CATEGORIES
 MIN_CONFIDENCE = 0.7
 SAME_DOMAIN = 0.8
 RETARGETED = 3
+MAX_LISTED = 30     # advertisers in the comparison
 MIN_SAMPLE = 30
 MAX_BATCH = 200
 QUIET = 11 * 60  # two missed calls of the fork: Firefox is closed
@@ -143,10 +144,7 @@ def persona_fit(store, rows: list[dict], own: dict[str, float]) -> dict:
             "own_share": sum(expected) / len(expected) if expected and own else None, "enough": len(away) >= MIN_SAMPLE}
 
 
-def stats(store, days: int, now: float | None = None, series: str = "user") -> dict:
-    now = now or time.time()
-    rows = store.ads(now - days * 86400, series=series)
-    by_category = collections.Counter(r["category"] for r in rows if r["category"])
+def by_advertiser(rows: list[dict]) -> list[dict]:
     advertisers: dict[str, dict] = {}
     for r in rows:
         if r["advertiser"]:
@@ -156,7 +154,29 @@ def stats(store, days: int, now: float | None = None, series: str = "user") -> d
             a["categories"][r["category"]] += 1
     top = [{"advertiser": name, "count": a["count"], "sites": len(a["sites"] - {None}),
             "category": a["categories"].most_common(1)[0][0]} for name, a in advertisers.items()]
-    top.sort(key=lambda a: (-a["sites"], -a["count"], a["advertiser"]))
+    return sorted(top, key=lambda a: (-a["sites"], -a["count"], a["advertiser"]))
+
+
+def compare(store, days: int, now: float | None = None) -> dict:
+    """The user's ads next to the decoys': the statistics of each, and one list of advertisers by their ads in both."""
+    now = now or time.time()
+    merged: dict[str, dict] = {}
+    for series in ("user", "decoys"):
+        for a in by_advertiser(store.ads(now - days * 86400, series=series)):
+            m = merged.setdefault(a["advertiser"], {"advertiser": a["advertiser"], "category": None, "user": 0, "decoys": 0,
+                                                    "user_sites": 0, "decoy_sites": 0})
+            m["category"] = m["category"] or a["category"]
+            m[series] = a["count"]
+            m["user_sites" if series == "user" else "decoy_sites"] = a["sites"]
+    both = sorted(merged.values(), key=lambda m: (-m["user"] - m["decoys"], m["advertiser"]))
+    return {"user": stats(store, days, now), "decoys": stats(store, days, now, "decoys"), "advertisers": both[:MAX_LISTED]}
+
+
+def stats(store, days: int, now: float | None = None, series: str = "user") -> dict:
+    now = now or time.time()
+    rows = store.ads(now - days * 86400, series=series)
+    by_category = collections.Counter(r["category"] for r in rows if r["category"])
+    top = by_advertiser(rows)
     per_day = collections.Counter(time.strftime("%Y-%m-%d", time.localtime(r["at"])) for r in rows)
     decoys = {c: n for c, n in store.decoy_categories(now - days * 86400).items() if c in CATEGORIES}
     fit = None
@@ -164,7 +184,7 @@ def stats(store, days: int, now: float | None = None, series: str = "user") -> d
         mine = collections.Counter(r["category"] for r in store.ads(now - days * 86400) if r["category"])
         fit = persona_fit(store, rows, shares(mine))
     return {"days": days, "fit": fit, "total": len(rows), "clicked": sum(r["clicked"] for r in rows), "classified": sum(by_category.values()),
-            "enough": sum(by_category.values()) >= MIN_SAMPLE, "advertisers": len(advertisers),
+            "enough": sum(by_category.values()) >= MIN_SAMPLE, "advertisers": len(top),
             "retargeted": sum(a["sites"] >= RETARGETED for a in top), "top": top[:20],
-            "networks": collections.Counter(r["network"] or "?" for r in rows).most_common(8),
+            "networks": collections.Counter(r["network"] or "?" for r in rows).most_common(),
             "by_day": sorted(per_day.items()), "ads": shares(by_category), "decoys": shares(decoys)}

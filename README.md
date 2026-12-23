@@ -47,8 +47,8 @@ weekdays or weekends), and sessions of short bursts on one topic separated by br
 
 Four pages in English, Spanish, French or Russian (it follows your browser, or you pick one), with a light/dark theme:
 
-- **Dashboard**, with three tabs: Decoys (live counters, persona, held-back engines, profile drift, poisoned-vs-control,
-  category weights), [Ads you get](#what-advertisers-show-you) and Ads the decoys get.
+- **Dashboard**: live counters, the persona, what the decoys look at next to what most people look at, today by type, recent
+  activity, and [the ads you get next to those the decoys get](#what-advertisers-show-you).
 - **Log**: filters; export to a file, the clipboard or a pre-filled GitHub issue, with search queries and personal data
   scrubbed.
 - **Settings**, with three tabs: General (intensity, active hours, noise language, image loading, log retention, custom
@@ -166,15 +166,16 @@ Behind a proxy, let `/api/extension/*` through without the proxy's own password:
 ## What advertisers show you
 
 The ads you get hint at the profile advertisers have of you. A fork of [AdNauseam](https://github.com/dhowe/AdNauseam)
-(GPL-3.0, kept in its own repository) works as AdNauseam does and also reports the ads it collects here; Dashboard >
-**Ads you get** shows their topics next to the decoys' topics, the advertisers, the networks and the days.
+(GPL-3.0, kept in its own repository) works as AdNauseam does and also reports the ads it collects here. The dashboard,
+under **What advertisers show**, compares them with the ads the decoys get: topics, advertisers, networks and days, yours to
+the left and the decoys' to the right.
 
 - **Monitoring only**: the decoys do not use this data.
 - Download and pair it in Settings > Modules, **AdNauseam link**.
 - Several Firefoxes can report to one server, each with its own pairing code.
 - It runs next to the decoy extension, with a pairing key of its own that can only report ads. In the decoys' container
   it blocks, hides, changes and clicks nothing.
-- **Ads the decoys get** is a series of its own: the ads seen on decoy pages in your Firefox, noted without touching them.
+- The decoys' ads are a series of their own: the ads seen on decoy pages in your Firefox, noted without touching them.
   Those not about their page's topic hint at whether advertisers believe the persona. Expect few: most sites in the EU
   show no ads until their cookie banner is answered, which the decoys do only if you allow it
   in Settings > Modules.

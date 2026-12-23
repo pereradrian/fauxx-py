@@ -357,6 +357,10 @@ def create_app(data_dir: Path, headless: bool = True, start_engine: bool = True)
     def ad_stats(days: int = 30, series: str = "user"):
         return ads.stats(store, max(1, min(days, 365)), series=series)
 
+    @app.get("/api/ads/compare")
+    def compare_ads(days: int = 30):
+        return ads.compare(store, max(1, min(days, 365)))
+
     @app.post("/api/ads/pairing")
     def pair_ads():
         key = forks.add()
