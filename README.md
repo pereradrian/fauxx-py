@@ -167,8 +167,9 @@ Behind a proxy, let `/api/extension/*` through without the proxy's own password:
 
 ## What advertisers show you
 
-The ads you get hint at the profile advertisers have of you. A fork of [AdNauseam](https://github.com/dhowe/AdNauseam)
-(GPL-3.0, kept in its own repository) works as AdNauseam does and also reports the ads it collects here. The dashboard,
+The ads you get hint at the profile advertisers have of you.
+[AdNauseam for Fauxx](https://github.com/pereradrian/adnauseam-fauxx), an unofficial and experimental fork of
+[AdNauseam](https://github.com/dhowe/AdNauseam) (GPL-3.0, kept in its own repository), works as AdNauseam does and also reports the ads it collects here. The dashboard,
 under **What advertisers show**, compares them with the ads the decoys get: topics, advertisers, networks and days, yours to
 the left and the decoys' to the right.
 
@@ -189,7 +190,8 @@ the left and the decoys' to the right.
 - Clicking ads is AdNauseam's own feature, with its own switch, in your browser. fauxx-py itself never clicks an ad.
 - The fork calls the server every 5 minutes with its version, so the dashboard shows whether it is installed, connected and
   up to date.
-- Ads are kept for a year. To offer the fork for download in the dashboard, put its file in the data folder as
+- Ads are kept for a year. To offer the fork for download in the dashboard, put its file, from the
+  [releases](https://github.com/pereradrian/adnauseam-fauxx/releases), in the data folder as
   `adnauseam-fauxx.xpi`.
 
 ## Development
