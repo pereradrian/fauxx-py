@@ -151,6 +151,7 @@ class ExtensionLink:
         future = client.pending.get(command_id) if client else None
         if future is None or future.done():
             return False
+        client.sent.pop(command_id, None)  # now, not when ask() wakes up: the next poll may come first
         future.set_result(value)
         return True
 

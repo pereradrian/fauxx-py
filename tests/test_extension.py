@@ -265,6 +265,11 @@ def test_an_order_lost_on_the_way_is_sent_again_once(tmp_path):
         assert second["id"] == first["id"]
         assert await link.next_command(id_) is None  # not for ever
         assert link.result(id_, first["id"], {"url": "x"}) and (await asked)["url"] == "x"
+        asked = asyncio.create_task(link.ask("links"))
+        await asyncio.sleep(0)
+        third = await link.next_command(id_)
+        assert link.result(id_, third["id"], {"links": []}) and not link.clients[id_].sent  # answered: never again
+        await asked
         assert await link.next_command(id_) is None and not link.clients[id_].sent
     extension_link.POLL_S, before = 0.05, extension_link.POLL_S
     try:
