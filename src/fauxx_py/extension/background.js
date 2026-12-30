@@ -5,9 +5,19 @@
 // to say that it is installed.
 "use strict";
 
-const NAV_TIMEOUT_MS = 30000, POLL_TIMEOUT_MS = 30000, CHECK_TIMEOUT_MS = 5000, ORPHAN_MS = 120000, MAX_LINKS = 60;
+const NAV_TIMEOUT_MS = 30000, POLL_TIMEOUT_MS = 25000, CHECK_TIMEOUT_MS = 5000, ORPHAN_MS = 120000, MAX_LINKS = 60;
 const BANNER_MS = 3000, BANNER_SEARCH_MS = 25000, BANNER_STEP_MS = 500, AFTER_BANNER_MS = 8000;
+// a page can freeze its process with heavy scripts, and then nothing that touches its tab ever ends
+const STEP_MS = 5000, CLOSE_MS = 3000, RUN_MS = 44000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class Stuck extends Error {}
+
+async function within(ms, promise) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Stuck("the page stopped responding")), ms); });
+  try { return await Promise.race([promise, late]); } finally { clearTimeout(timer); }
+}
 
 let config = { server: "", key: "", client: "", paused: false, persona: "", container: "" };
 let state = "off";          // off | connected | retrying | refused | busy_elsewhere | paused, shown in the popup
@@ -97,15 +107,21 @@ async function run(command) {
   clearTimeout(run.orphan);
   run.orphan = setTimeout(closeDecoy, ORPHAN_MS);   // the server went away in the middle of a session
   try {
-    if (command.type === "goto") return await navigate(command, (tab) => browser.tabs.update(tab.id, { url: command.url }));
-    if (command.type === "click") return await navigate(command, (tab) => click(tab, command.url));
-    if (command.type === "links") return { links: await links() };
-    if (command.type === "close") { await afterBanner(); await closeDecoy(); return {}; }
-    return { error: "unavailable", detail: `this extension does not know "${command.type}": update it` };
+    return await within(RUN_MS, carryOut(command));
   } catch (error) {
     problem = String(error && error.message || error).slice(0, 200);
-    return { error: "unavailable", detail: problem };
+    if (!(error instanceof Stuck)) return { error: "unavailable", detail: problem };
+    await closeDecoy();   // the next page gets a tab of its own
+    return command.type === "links" ? { links: [], detail: problem } : { error: "stuck", detail: problem, url: command.url };
   }
+}
+
+async function carryOut(command) {
+  if (command.type === "goto") return await navigate(command, (tab) => browser.tabs.update(tab.id, { url: command.url }));
+  if (command.type === "click") return await navigate(command, (tab) => click(tab, command.url));
+  if (command.type === "links") return { links: await within(STEP_MS, links()) };
+  if (command.type === "close") { await afterBanner(); await closeDecoy(); return {}; }
+  return { error: "unavailable", detail: `this extension does not know "${command.type}": update it` };
 }
 
 // the container: one per persona, so its cookies never mix with yours, and they go away with the persona ------------
@@ -228,7 +244,7 @@ async function navigate(command, start) {
   tab.nav = nav;
   const timer = setTimeout(() => nav.resolve({ error: "timeout" }), NAV_TIMEOUT_MS);
   try {
-    if (await start(tab) === false) return { error: "missing", url: command.url };
+    if (await within(STEP_MS, start(tab)) === false) return { error: "missing", url: command.url };
     const result = await settled;
     if (!result.error) done += 1;
     if (!result.error && command.consent === true) await Promise.race([acceptCookies(tab, nav), sleep(BANNER_MS)]);
@@ -286,7 +302,8 @@ function release(tab) {
 async function closeDecoy() {
   if (!decoy) return;
   const tab = decoy;
-  await browser.tabs.remove(tab.id).catch(() => {});
+  // a frozen page delays its own closing: Firefox finishes it on its own
+  await within(CLOSE_MS, browser.tabs.remove(tab.id)).catch(() => {});
   if (decoy === tab) release(tab);
 }
 

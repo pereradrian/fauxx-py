@@ -20,13 +20,13 @@ import time
 import zipfile
 from pathlib import Path
 
-from .browser import Load, classify
+from .browser import Load, classify, short
 from .pairings import Pairings
 
 FOLDER = Path(__file__).parent / "extension"
 POLL_S = 20.0
 ALIVE_S = 30.0       # silent for longer than this: Firefox is closed or offline
-COMMAND_S = 45.0     # the extension gives up on a page after 30 s, so an answer always comes before this
+COMMAND_S = 50.0     # the extension gives up on any order after 44 s, so an answer always comes before this
 MAX_LINKS, MAX_HOSTS, MAX_TEXT, MAX_URL = 60, 400, 200, 4096
 FAILURES = {"dns": "dead_host", "blocked": "blocked"}  # anything else the extension reports is transient
 FIXED_TIME = (2026, 1, 1, 0, 0, 0)  # same sources, same file
@@ -67,6 +67,7 @@ class Client:
         self.queue: list[dict] = []
         self.ready = asyncio.Event()
         self.pending: dict[int, asyncio.Future] = {}
+        self.sent: dict[int, dict] = {}   # handed over, not answered yet
 
 
 class ExtensionLink:
@@ -123,10 +124,18 @@ class ExtensionLink:
         me = client.waiter
         client.ready.set()  # lets the older poll go
         await asyncio.sleep(0)
+        # it carries out one order at a time, so asking for the next one means that an unanswered one never got there (a
+        # connection that died with it, Firefox restarted): it is sent again, once
+        lost, client.sent = [c for c in client.sent.values() if c["id"] in client.pending], {}
+        client.queue[:0] = [c for c in lost if not c.get("again")]
+        for c in lost:
+            c["again"] = True
         deadline = self.clock() + POLL_S
         while me == client.waiter:
             if client.queue:
-                return client.queue.pop(0)
+                command = client.queue.pop(0)
+                client.sent[command["id"]] = command
+                return command
             client.ready.clear()
             left = deadline - self.clock()
             if left <= 0:
@@ -171,9 +180,11 @@ class ExtensionLink:
             answer = await asyncio.wait_for(future, COMMAND_S)
         except asyncio.TimeoutError:
             self._hand_over()
-            raise LinkLost("Firefox did not answer") from None
+            got = "never collected" if command in client.queue else "collected twice" if command.get("again") else "collected"
+            raise LinkLost(f"Firefox did not answer ({type_}, {got}, last heard {self.clock() - client.seen:.0f} s ago)") from None
         finally:
             client.pending.pop(command["id"], None)
+            client.sent.pop(command["id"], None)
             if command in client.queue:
                 client.queue.remove(command)
         if answer.get("error") == "unavailable":  # no window open, containers switched off...
@@ -223,13 +234,14 @@ class ExtensionBrowser:
         hosts = [h for h in r.get("hosts") or [] if isinstance(h, str)][:MAX_HOSTS]
         final = str(r.get("url") or url)[:MAX_URL]
         if r.get("error"):
-            return Load(False, final, None, FAILURES.get(r["error"], "transient"), hosts)
+            return Load(False, final, None, FAILURES.get(r["error"], "transient"), hosts,
+                        short(f"{r['error']} {r.get('detail') or ''}"))
         status = r.get("status") if isinstance(r.get("status"), int) else None
         if self.blocklist.is_url_blocked(final):
-            return Load(False, final, status, "blocked", hosts)
+            return Load(False, final, status, "blocked", hosts, "led to a blocked address")
         page.url = final
         failure = classify(status, None)
-        return Load(failure is None, final, status, failure, hosts)
+        return Load(failure is None, final, status, failure, hosts, f"HTTP {status}" if failure else "")
 
     async def goto(self, page: RemotePage, url: str) -> Load:
         return await self._navigate(page, "goto", url)

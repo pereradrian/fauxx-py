@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 import io
 import json
@@ -194,3 +195,14 @@ def test_reads_from_several_threads_do_not_mix(tmp_path):
     read = lambda i: all(store.get(f"k{n}") == n for n in range(20) for _ in range(20))
     with ThreadPoolExecutor(8) as pool:
         assert all(pool.map(read, range(40)))
+
+
+def test_dns_noise_says_why_it_failed(tmp_path):
+    from fauxx_py.engine import Engine, reason
+    from fauxx_py.modules.dns_noise import DnsNoiseModule
+    from fauxx_py.store import Store
+
+    async def nothing(host):
+        return None
+    result = asyncio.run(DnsNoiseModule(Engine(Store(tmp_path / "d.db"), tmp_path), nothing).run("COOKING", random.Random(1)))
+    assert not result["success"] and reason(result) == "the name does not resolve"

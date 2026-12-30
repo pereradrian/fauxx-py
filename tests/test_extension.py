@@ -250,3 +250,39 @@ def test_cookie_banners_are_accepted_only_if_the_owner_says_so(tmp_path):
     answers = iter([1, 1, 1])
     with_firefox(tmp_path, lambda c: {"url": "https://example.org/", "status": 200, "hosts": [], "banners": next(answers)}, scenario)
     assert Store(tmp_path / "new.db").get("accept_cookies") is False
+
+
+def test_an_order_lost_on_the_way_is_sent_again_once(tmp_path):
+    async def go():
+        link = ExtensionLink(Store(tmp_path / "x.db"))
+        link.pair()
+        id_ = link.pairings.list()[0]["id"]
+        link.touch(id_, ME)
+        asked = asyncio.create_task(link.ask("goto", url="https://example.org/"))
+        await asyncio.sleep(0)
+        first = await link.next_command(id_)   # this answer never arrives
+        second = await link.next_command(id_)  # it asks for work without having answered
+        assert second["id"] == first["id"]
+        assert await link.next_command(id_) is None  # not for ever
+        assert link.result(id_, first["id"], {"url": "x"}) and (await asked)["url"] == "x"
+        assert await link.next_command(id_) is None and not link.clients[id_].sent
+    extension_link.POLL_S, before = 0.05, extension_link.POLL_S
+    try:
+        asyncio.run(go())
+    finally:
+        extension_link.POLL_S = before
+
+
+@pytest.mark.parametrize("answer, said", [
+    ({"error": "stuck", "detail": "the page stopped responding"}, "fail (transient: stuck the page stopped responding)"),
+    ({"error": "network", "detail": "NS_ERROR_NET_TIMEOUT"}, "fail (transient: NS_ERROR_NET_TIMEOUT)"),
+    ({"url": "https://example.org/", "status": 403}, "fail (bot_wall: HTTP 403)"),
+    ({"error": "unavailable", "detail": "no window at https://example.org/?q=secret"}, "fail (LinkLost: no window at)"),
+])
+def test_every_failure_says_why_without_addresses(tmp_path, capsys, answer, said):
+    async def scenario(engine, fox):
+        engine.store.set("browser", "firefox")
+        await engine._act(engine.modules["ad_pollution"])
+    with_firefox(tmp_path, lambda c: answer if c["type"] == "goto" else {}, scenario)
+    line = next(x for x in capsys.readouterr().out.splitlines() if x.startswith("STAT"))
+    assert line.endswith(said) and "secret" not in line and "://" not in line

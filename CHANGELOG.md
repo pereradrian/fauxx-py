@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- "Firefox did not answer": a decoy page that froze its process blocked the extension, and an order lost with its connection
+  was never sent again. The extension (0.3.1) now limits every step and drops the frozen tab; the server sends a lost
+  order once more.
+- Every failed action says why, in the log line and in the dashboard's log, without addresses or searches.
 - Dashboard requests running at the same time could mix up each other's rows or fail with a database error.
 - The built-in browser no longer fails for good after its page crashes (for example, killed for memory): every later
   visit used to fail as `transient`, and healthy sites were held back for it. The browser is now restarted and the site

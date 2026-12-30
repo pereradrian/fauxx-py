@@ -8,6 +8,7 @@ downloads are refused, and the hosts each page requests are remembered (in memor
 from __future__ import annotations
 
 import asyncio
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -30,6 +31,13 @@ class Load:
     status: int | None = None
     failure: str | None = None  # dead_url | dead_host | bot_wall | transient | blocked
     hosts: list[str] = field(default_factory=list)
+    detail: str = ""  # what exactly went wrong, for the log
+
+
+def short(text) -> str:
+    """An error message fit for the log: no addresses (they carry searches), one short line."""
+    code = re.search(r"\b(?:NS_)?(?:ERR|ERROR)_\w+", str(text))
+    return code.group() if code else " ".join(re.sub(r"\S*://\S*", "", str(text)).split())[:80]
 
 
 def classify(status: int | None, error: str | None) -> str | None:
@@ -103,7 +111,7 @@ class Browser:
         if self._dead or "crashed" in text or "has been closed" in text:
             self._dead = True
             raise BrowserDied(text.splitlines()[0][:200]) from None
-        return Load(False, url, None, classify(None, text), self.take_hosts())
+        return Load(False, url, None, classify(None, text), self.take_hosts(), short(text))
 
     async def _gate(self, route):
         req = route.request
@@ -125,7 +133,7 @@ class Browser:
         try:
             resp = await page.goto(url, wait_until="domcontentloaded")
             status = resp.status if resp else None
-            return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts())
+            return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts(), f"HTTP {status}")
         except Exception as e:  # noqa: BLE001 - Playwright raises one Error type for every network failure
             return self._failed(url, e)
 
@@ -147,10 +155,10 @@ class Browser:
         try:
             async with page.expect_navigation(wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS) as nav:
                 if await page.evaluate(CLICK_JS, href) != "clicked":
-                    return Load(False, href, failure="transient")
+                    return Load(False, href, failure="transient", detail="the link is gone")
             resp = await nav.value
             status = resp.status if resp else None
-            return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts())
+            return Load(classify(status, None) is None, page.url, status, classify(status, None), self.take_hosts(), f"HTTP {status}")
         except Exception as e:  # noqa: BLE001
             return self._failed(href, e)
 

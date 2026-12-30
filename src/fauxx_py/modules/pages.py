@@ -109,6 +109,7 @@ class PageModule:
                 meta["custom"] = True
         if not load.ok:
             meta["failure"] = load.failure
+            meta["why"] = load.detail
             return {"detail": url, "success": False, "meta": meta}
         await asyncio.sleep(rng.uniform(*self.dwell))
         if entry is not None:

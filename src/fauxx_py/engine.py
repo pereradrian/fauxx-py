@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import adversarial, assets, dns, personas, targeting, trackers
 from .blocklist import DomainBlocklist, QueryBlocklist
-from .browser import Browser
+from .browser import Browser, short
 from .crawl import CrawlList
 from .extension_link import ExtensionBrowser, ExtensionLink
 from .health import Health
@@ -39,6 +39,13 @@ def loop_error_handler(loop, context: dict) -> None:
         log.debug("abandoned browser future: %s", type(exc).__name__)
         return
     loop.default_exception_handler(context)
+
+
+def reason(result: dict) -> str:
+    """Why an action failed, in a few words. Without a code, the module's own sentence says it (nothing left to visit, every
+    engine backing off...); those never carry the search or the address."""
+    meta = result.get("meta") or {}
+    return ": ".join(str(x) for x in (meta.get("failure"), meta.get("why")) if x) or short(result["detail"])
 
 
 class Engine:
@@ -274,11 +281,13 @@ class Engine:
             if browses:
                 await self.browser.finish()
         except asyncio.TimeoutError:
-            result = {"detail": f"[{self.topic}] {module.name} timed out", "success": False}
+            result = {"detail": f"[{self.topic}] {module.name} timed out", "success": False,
+                      "meta": {"failure": f"not finished after {ACTION_TIMEOUT_S} s"}}
             await self._reset_browser()  # a page stuck mid-load must not be handed to the next action
         except Exception as e:  # noqa: BLE001
             log.warning("action %s failed: %s", module.name, e)
-            result = {"detail": f"[{self.topic}] {module.name} failed: {type(e).__name__}", "success": False}
+            result = {"detail": f"[{self.topic}] {module.name} failed: {type(e).__name__}", "success": False,
+                      "meta": {"failure": type(e).__name__, "why": short(e)}}
             await self._reset_browser()
         meta = dict(result.get("meta") or {}, module=module.name)
         if browses and self.uses_firefox():
@@ -286,7 +295,7 @@ class Engine:
             if getattr(self.browser, "accepted", 0):
                 meta["banners"] = self.browser.accepted
         self.store.log(module.action_type, self.topic, result["detail"], bool(result["success"]), meta)
-        print(f"STAT: action {module.name} {'ok' if result['success'] else 'fail'}", flush=True)
+        print(f"STAT: action {module.name} {'ok' if result['success'] else f'fail ({reason(result)})'}", flush=True)
         self.current = None
         if browses:
             visit[1] = time.time()

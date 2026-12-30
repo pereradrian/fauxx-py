@@ -52,4 +52,5 @@ class DnsNoiseModule:
                     await self.resolver(host)
                     lookups += 1
                     await asyncio.sleep(rng.uniform(*LOOKUP_GAP_S))
-        return {"detail": entry.domain, "success": ips is not None, "meta": {"lookups": lookups}}
+        meta = {"lookups": lookups} if ips is not None else {"lookups": lookups, "failure": "the name does not resolve"}
+        return {"detail": entry.domain, "success": ips is not None, "meta": meta}

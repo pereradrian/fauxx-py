@@ -134,7 +134,7 @@ class SearchModule:
             c.health.failure(engine_key(engine), "search_bot_wall")
             return {"detail": detail, "success": False, "meta": {"engine": engine, "failure": "bot check"}}
         if not load.ok:
-            return {"detail": detail, "success": False, "meta": {"engine": engine, "failure": load.failure}}
+            return {"detail": detail, "success": False, "meta": {"engine": engine, "failure": load.failure, "why": load.detail}}
         c.health.success(engine_key(engine))
         await asyncio.sleep(rng.uniform(*QUERY_DWELL_S))
         queries, links_followed = 1, 0
